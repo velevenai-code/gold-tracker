@@ -22,9 +22,9 @@
   <header class="top">
     <div class="brand">
       <img src="icons/icon-192.png" alt="" class="logo">
-      <div>
-        <h1>Gold Tracker</h1>
-        <p class="sub" id="statusLine">Loading prices…</p>
+      <div class="seg views" role="tablist" aria-label="View" id="viewSeg">
+        <button role="tab" data-view="buy" aria-selected="true">Buy</button>
+        <button role="tab" data-view="prices" aria-selected="false">Prices</button>
       </div>
     </div>
     <div class="seg" role="tablist" aria-label="Metal" id="metalSeg">
@@ -33,6 +33,48 @@
     </div>
   </header>
 
+  <div id="viewBuy">
+  <section class="card buy">
+    <div class="buy-head">
+      <div class="seg units" id="unitSeg" aria-label="Weight unit">
+        <button data-unit="g">g</button><button data-unit="dwt">dwt</button><button data-unit="oz">ozt</button>
+      </div>
+      <div class="spotline" id="buySpot">—</div>
+    </div>
+    <div class="paychips" id="payChips" aria-label="Pay percent">
+      <span class="paylabel">Pay</span>
+      <button data-pay="60">60</button><button data-pay="65">65</button><button data-pay="70">70</button><button data-pay="75">75</button>
+      <button data-pay="80">80</button><button data-pay="85">85</button><button data-pay="90">90</button>
+      <label class="paycustom"><input id="payCustom" type="text" inputmode="decimal" placeholder="__" aria-label="Custom pay percent">%</label>
+    </div>
+    <form id="buyForm" class="weight-row" autocomplete="off">
+      <input id="weight" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.00" aria-label="Weight" autofocus>
+      <span class="wunit" id="weightUnit">g</span>
+    </form>
+    <div class="payout-box">
+      <div class="payout" id="payout">$0.00</div>
+      <div class="payout-sub" id="payoutSub">Type a weight</div>
+    </div>
+    <div class="karats" id="karats"></div>
+    <p class="hint" id="karatHint">Tap a karat to preview · tap it again to add</p>
+    <button class="addbtn" id="addItem" type="button">Add to ticket</button>
+    <details class="math" id="mathBox">
+      <summary>Show math</summary>
+      <div id="mathBody" class="math-body"></div>
+    </details>
+  </section>
+
+  <section class="card ticket">
+    <div class="card-title"><h2>Ticket <span class="muted" id="ticketCount"></span></h2>
+      <div class="tbtns"><button class="ghost small" id="shareTicket">Share</button><button class="ghost small" id="clearTicket">Clear</button></div></div>
+    <div class="ticket-total"><div><div class="k">Total payout</div><div class="v" id="ticketTotal">$0.00</div></div><div class="r" id="ticketMeta"></div></div>
+    <ul id="ticketList" class="hold-list"></ul>
+    <p class="fine">Each item locks the spot price at the moment it was added. Saved on this phone until you clear it.</p>
+  </section>
+  </div>
+
+  <div id="viewPrices" hidden>
+  <p class="sub status" id="statusLine">Loading prices…</p>
   <section class="card price-card" aria-live="polite">
     <div class="label"><span id="metalName">Gold</span> spot price <sup class="cite" data-cite="4">4</sup></div>
     <div class="big" id="priceOz">—</div>
@@ -118,6 +160,8 @@
     </dialog>
   </section>
 
+  </div>
+
   <section class="card sources">
     <h2>Sources</h2>
     <ol id="sourceList">
@@ -132,6 +176,7 @@
   <footer class="fine center">1 troy oz = 31.1035 g · Prices in USD</footer>
 </main>
 <script src="vendor/uPlot.iife.min.js"></script>
+<script src="buy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

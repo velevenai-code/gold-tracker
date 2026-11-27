@@ -11,6 +11,7 @@ const state = {
   metal: localStorage.getItem('metal') || 'gold',
   range: localStorage.getItem('range') || '1Y',
   log: localStorage.getItem('log') === '1',
+  view: 'buy',
   data: null, live: JSON.parse(localStorage.getItem('live') || '{}'),
   holdings: JSON.parse(localStorage.getItem('holdings') || '[]'),
   chat: [], plot: null, series: {}
@@ -98,13 +99,14 @@ function render() {
   $('dataStamp').textContent = 'History file refreshed ' + fmtTime(state.data.generatedAt) + '.';
   document.querySelectorAll('#ranges button').forEach(b => b.classList.toggle('on', b.dataset.r === state.range));
   $('logScale').checked = state.log;
-  drawChart();
+  if (state.view === 'prices') drawChart();
   renderHoldings();
+  window.Buy?.refresh();
 }
 
 function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function drawChart() {
-  const m = state.metal, el = $('chart'); if (!state.series[m]) return;
+  const m = state.metal, el = $('chart'); if (!state.series[m] || state.view !== 'prices') return;
   const sl = rangeSlice(m, state.range); state.slice = sl;
   const accent = css('--accent'), muted = css('--muted'), line = css('--line');
   const w = el.clientWidth || 360, h = el.clientHeight || 240;
@@ -259,7 +261,14 @@ async function ask(q) {
 }
 
 /* ---------- events ---------- */
+function setView(v) {
+  state.view = v;
+  document.querySelectorAll('#viewSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
+  $('viewBuy').hidden = v !== 'buy'; $('viewPrices').hidden = v !== 'prices';
+  if (v === 'prices') drawChart(); else window.Buy?.focus();
+}
 function bind() {
+  $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
   $('metalSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.metal = b.dataset.metal; localStorage.setItem('metal', state.metal); render(); });
   $('ranges').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.range = b.dataset.r; localStorage.setItem('range', state.range); render(); });
   $('logScale').addEventListener('change', e => { state.log = e.target.checked; localStorage.setItem('log', state.log ? '1' : '0'); drawChart(); });
@@ -286,8 +295,10 @@ function bind() {
   setInterval(() => { if (!document.hidden) fetchLive(); }, 60000);
 }
 
+window.GT = { spotOf: m => spotOf(m), metal: () => state.metal, offline: () => !!state.offline };
 async function init() {
   bind(); fillPurity();
+  window.Buy?.init(); setView('buy');
   await loadData();
   render();
   fetchLive();

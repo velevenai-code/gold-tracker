@@ -93,3 +93,53 @@ dialog{border:0;border-radius:20px;padding:0;background:var(--card);color:var(--
 dialog::backdrop{background:rgba(20,24,26,.35)}
 .dlg{padding:20px}
 .typing{opacity:.6}
+
+/* ---------- views ---------- */
+.views button{padding:6px 16px}
+.status{margin:-6px 0 12px 4px}
+/* ---------- buyer page (built for speed) ---------- */
+.buy{padding:14px 14px 12px}
+.buy-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.units button{padding:5px 12px;font-size:14px}
+.units button[aria-selected=true]{background:var(--card);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.spotline{font-size:12px;color:var(--muted);text-align:right;line-height:1.3}
+.paychips{display:flex;align-items:center;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+.paychips::-webkit-scrollbar{display:none}
+.paylabel{font-size:12px;color:var(--muted);margin-right:2px}
+.paychips button{flex:1 0 auto;min-width:38px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:7px 0;border-radius:10px;font-variant-numeric:tabular-nums}
+.paychips button.on{background:var(--sand);border-color:var(--sand);color:#2B2418}
+.paycustom{flex-direction:row;align-items:center;gap:2px;font-size:13px;color:var(--muted)}
+.paycustom input{width:46px;padding:6px 6px;font-size:16px;text-align:center;border-radius:10px}
+.paycustom.on input{border-color:var(--sand);background:color-mix(in srgb,var(--sand) 18%,var(--card))}
+.weight-row{display:flex;align-items:baseline;gap:8px;margin-top:10px;background:var(--bg);border-radius:16px;padding:6px 16px;border:2px solid transparent}
+.weight-row:focus-within{border-color:color-mix(in srgb,var(--teal) 55%,transparent)}
+.weight-row input{border:0;background:transparent;font-size:38px;font-weight:650;padding:2px 0;letter-spacing:-.02em;font-variant-numeric:tabular-nums;outline:none!important;min-width:0}
+.wunit{font-size:20px;color:var(--muted);font-weight:600}
+.payout-box{text-align:center;margin:8px 0 10px}
+.payout{font-size:54px;line-height:1.05;font-weight:700;letter-spacing:-.03em;color:var(--teal);font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme: dark){.payout{color:#8FC0CB}}
+.payout-sub{font-size:13px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.karats{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.karats.silver{grid-template-columns:repeat(5,1fr);gap:6px}
+.karats button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:17px;font-weight:650;padding:14px 0 11px;border-radius:12px;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+.karats button small{display:block;font-size:9.5px;font-weight:500;color:var(--muted);margin-top:1px}
+.karats button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.karats button.on small{color:#E4EEF0}
+.karats button.flash,.addbtn.flash{transform:scale(.96)}
+.hint{font-size:11px;color:var(--muted);text-align:center;margin:5px 0 7px}
+.addbtn{width:100%;border:0;background:var(--sand);color:#2B2418;font:inherit;font-size:19px;font-weight:700;padding:15px;border-radius:16px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+.addbtn:disabled{opacity:.45}
+.math{margin-top:10px;font-size:13.5px}
+.math summary{color:var(--accent);font-weight:600;cursor:pointer;padding:4px 0;list-style:none}
+.math summary::-webkit-details-marker{display:none}
+.math summary::before{content:'▸ ';}
+.math[open] summary::before{content:'▾ ';}
+.math-body{background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:6px;font-variant-numeric:tabular-nums;line-height:1.7}
+.math-body b{font-weight:650}
+.ticket-total{display:flex;justify-content:space-between;align-items:flex-end;background:var(--bg);border-radius:14px;padding:10px 14px;margin:8px 0}
+.ticket-total .k{font-size:12px;color:var(--muted)} .ticket-total .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.ticket-total .r{font-size:12px;color:var(--muted);text-align:right}
+.tbtns{display:flex;gap:6px}
+.hold-list li.new{animation:pop .5s ease}
+@keyframes pop{from{background:color-mix(in srgb,var(--sand) 30%,transparent)}to{background:transparent}}
