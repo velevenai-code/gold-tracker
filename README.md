@@ -1,6 +1,6 @@
 # Gold Tracker
 
-A small installable web app (PWA) showing gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
+A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout calculator (weight in g/dwt/ozt → one-tap karat → pay % → live payout → ticket). The **Prices** tab shows gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
 
 **Install on iPhone:** open the site in Safari → Share → Add to Home Screen.
 
