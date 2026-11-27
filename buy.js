@@ -5,41 +5,90 @@ const KARATS = {
   gold: [['8k', 8 / 24], ['10k', 10 / 24], ['12k', 0.5], ['14k', 0.585], ['16k', 16 / 24], ['18k', 0.75], ['22k', 22 / 24], ['24k', 0.999]],
   silver: [['.999', 0.999], ['.958', 0.958], ['.925', 0.925], ['.900', 0.9], ['.800', 0.8]]
 };
+const PRESETS = [60, 65, 70, 75, 80, 85, 90], PMIN = 40, PMAX = 100;
 const UNIT_LABEL = { g: 'g', dwt: 'dwt', oz: 'ozt' };
 const $ = id => document.getElementById(id);
 const ls = (k, d) => { try { const v = localStorage.getItem('buy.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const save = (k, v) => localStorage.setItem('buy.' + k, JSON.stringify(v));
 const st = {
   unit: ls('unit', 'g'), pay: ls('pay', 75), karat: ls('karat', { gold: '14k', silver: '.925' }),
-  ticket: ls('ticket', []), mathOpen: ls('mathOpen', true)
+  ticket: ls('ticket', []), mathOpen: ls('mathOpen', true), quoteProfit: ls('quoteProfit', false),
+  added: ls('added', 0), open: new Set(ls('openItems', []))
 };
 const usd = v => v == null || isNaN(v) ? '—' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const num = (n, d) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
+const pctTxt = v => (Math.round(v * 10) / 10).toString().replace(/\.0$/, '') + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const metal = () => window.GT?.metal() || 'gold';
-const spot = m => window.GT?.spotOf(m || metal())?.price;
+const spot = m => { const v = window.GT?.spotOf(m || metal())?.price; return v ? Math.round(v * 100) / 100 : v; };
 const purityOf = (m, k) => (KARATS[m].find(x => x[0] === k) || [])[1];
-const weightVal = () => { const v = parseFloat(($('weight').value || '').replace(',', '.')); return v > 0 ? v : 0; };
+const purityTxt = (m, p) => m === 'gold' ? (p * 100).toFixed(1).replace(/\.0$/, '') + '%' : 'fine';
+const parseNum = s => { const v = parseFloat(String(s || '').replace(',', '.')); return v > 0 ? v : 0; };
+const weightVal = () => parseNum($('weight').value);
+const fmtWhen = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
+
+/* Melt is rounded to cents first so melt − payout = profit exactly as displayed. */
 function calc(w, unit, m, k, pay, sp) {
   const grams = unit === 'g' ? w : unit === 'dwt' ? w * DWT : w * G;
-  const p = purityOf(m, k), pureG = grams * p, pureOz = pureG / G, melt = pureOz * sp, payout = melt * pay / 100;
-  return { grams, p, pureG, pureOz, melt, payout };
+  const p = purityOf(m, k) || 0, pureG = grams * p, pureOz = pureG / G;
+  const melt = Math.round(pureOz * sp * 100) / 100;
+  const payout = Math.round(melt * pay) / 100;
+  const profit = Math.round((melt - payout) * 100) / 100;
+  return { grams, p, pureG, pureOz, melt, payout, profit, margin: melt ? profit / melt * 100 : 0, roi: payout ? profit / payout * 100 : 0 };
+}
+function mathHtml(w, unit, m, k, pay, sp, c) {
+  const conv = unit === 'g' ? '' : `${num(w, 3)} ${UNIT_LABEL[unit]} × ${unit === 'dwt' ? '1.5552' : '31.1035'} = <b>${num(c.grams, 3)} g</b><br>`;
+  return conv +
+    `${num(c.grams, 3)} g × ${num(c.p, 4)} (${k}) = <b>${num(c.pureG, 3)} g pure</b><br>` +
+    `${num(c.pureG, 3)} g ÷ 31.1035 = <b>${num(c.pureOz, 4)} ozt pure</b><br>` +
+    `${num(c.pureOz, 4)} ozt × ${usd(sp)} spot = <b>${usd(c.melt)} melt</b><br>` +
+    `${usd(c.melt)} × ${pay}% = <b>${usd(c.payout)} payout</b><br>` +
+    `${usd(c.melt)} − ${usd(c.payout)} = <b>${usd(c.profit)} est. profit</b><br>` +
+    `<span class="muted">= ${pctTxt(c.margin)} of melt (100 − ${pay}) · ${usd(c.profit)} ÷ ${usd(c.payout)} = ${pctTxt(c.roi)} return on payout · before refining/dealer fees</span>`;
 }
 
-/* fast taps: act on touchend, keep the weight field focused so the keypad stays up */
+/* fast taps: act on touchend, never take focus from the weight field (keeps the keypad up) */
 function fastTap(el, fn) {
   let sx = 0, sy = 0, moved = false, lastTouch = 0;
   el.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; }, { passive: true });
   el.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) moved = true; }, { passive: true });
   el.addEventListener('touchend', e => { if (moved) return; e.preventDefault(); lastTouch = Date.now(); fn(e); }, { passive: false });
-  el.addEventListener('mousedown', e => e.preventDefault()); // desktop: don't steal focus from the weight field
+  el.addEventListener('mousedown', e => e.preventDefault());
   el.addEventListener('click', e => { if (Date.now() - lastTouch > 800) fn(e); });
 }
 
+/* Custom slider: touch/mouse handlers call preventDefault, so it never takes focus and the keypad stays open. */
+function slider(el, get, set) {
+  const thumb = el.querySelector('.ps-thumb'), fill = el.querySelector('.ps-fill'), val = el.querySelector('.ps-thumb span'), track = el.querySelector('.ps-track');
+  const paint = () => {
+    const v = get(), f = (Math.min(PMAX, Math.max(PMIN, v)) - PMIN) / (PMAX - PMIN);
+    thumb.style.left = f * 100 + '%'; fill.style.width = f * 100 + '%'; val.textContent = Math.round(v) + '%';
+    el.setAttribute('aria-valuenow', Math.round(v));
+  };
+  const fromX = x => { const r = track.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (x - r.left) / r.width)); set(Math.round(PMIN + f * (PMAX - PMIN))); paint(); };
+  el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('drag'); fromX(e.touches[0].clientX); }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); fromX(e.touches[0].clientX); }, { passive: false });
+  el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('drag'); }, { passive: false });
+  el.addEventListener('mousedown', e => {
+    e.preventDefault(); el.classList.add('drag'); fromX(e.clientX);
+    const mv = ev => fromX(ev.clientX), up = () => { el.classList.remove('drag'); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  });
+  paint();
+  return paint;
+}
+const sliderHtml = id => `<div class="payslider" ${id ? `id="${id}"` : ''} role="slider" aria-label="Pay percent" aria-valuemin="${PMIN}" aria-valuemax="${PMAX}"><div class="ps-track"><div class="ps-fill"></div><div class="ps-thumb"><span></span></div></div></div>`;
+const karatBtns = (m, sel) => KARATS[m].map(([k, p]) => `<button type="button" data-k="${k}" class="${sel === k ? 'on' : ''}">${k}<small>${purityTxt(m, p)}</small></button>`).join('');
+
+/* ---------- quick add ---------- */
+let paintMainSlider = () => {};
 function renderKarats() {
   const m = metal(), box = $('karats');
   box.className = 'karats' + (m === 'silver' ? ' silver' : '');
-  box.innerHTML = KARATS[m].map(([k, p]) => `<button type="button" data-k="${k}" class="${st.karat[m] === k ? 'on' : ''}">${k}<small>${m === 'gold' ? (p * 100).toFixed(1).replace(/\.0$/, '') + '%' : 'fine'}</small></button>`).join('');
+  box.innerHTML = karatBtns(m, st.karat[m]);
   box.querySelectorAll('button').forEach(b => fastTap(b, () => karatTap(b.dataset.k, b)));
   $('karatHint').textContent = 'Tap a ' + (m === 'gold' ? 'karat' : 'purity') + ' to preview · tap it again to add';
+  $('karatHint').hidden = st.added >= 3;
 }
 function karatTap(k, btn) {
   const m = metal();
@@ -51,62 +100,171 @@ function karatTap(k, btn) {
 function renderHead() {
   $('unitSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.unit === st.unit));
   $('weightUnit').textContent = UNIT_LABEL[st.unit];
-  const preset = [60, 65, 70, 75, 80, 85, 90].includes(+st.pay);
+  const preset = PRESETS.includes(+st.pay);
   $('payChips').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.pay === +st.pay));
   $('payCustom').closest('.paycustom').classList.toggle('on', !preset);
-  if (!preset && document.activeElement !== $('payCustom')) $('payCustom').value = st.pay;
-  if (preset && document.activeElement !== $('payCustom')) $('payCustom').value = '';
+  if (document.activeElement !== $('payCustom')) $('payCustom').value = preset ? '' : st.pay;
+  paintMainSlider();
 }
 function update() {
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
-  const sg = window.GT?.spotOf(m);
   $('buySpot').innerHTML = sp ? `${m === 'gold' ? 'Gold' : 'Silver'} ${usd(sp)}/ozt <sup class="cite" data-cite="4">4</sup><br>${usd(sp / G)}/g · ${usd(sp / G * DWT)}/dwt${window.GT?.offline() ? ' · offline' : ''}` : 'Loading spot…';
   $('addItem').disabled = !(w > 0 && sp);
-  if (!sp) { $('payout').textContent = '—'; $('payoutSub').textContent = 'Waiting for the spot price'; return; }
+  if (!sp) { $('payout').textContent = '—'; $('profitLine').textContent = ''; $('payoutSub').textContent = 'Waiting for the spot price'; return; }
   if (!(w > 0)) {
     $('payout').textContent = usd(0);
+    $('profitLine').innerHTML = `Est. profit <span class="muted">${pctTxt(100 - st.pay)} of melt at ${st.pay}%</span>`;
     $('payoutSub').textContent = `${k} at ${st.pay}% · type a weight`;
     $('mathBody').innerHTML = `Enter a weight to see the math. Spot ${usd(sp)} per troy oz.`;
     return;
   }
   const c = calc(w, st.unit, m, k, st.pay, sp);
   $('payout').textContent = usd(c.payout);
-  $('payoutSub').textContent = `${w} ${UNIT_LABEL[st.unit]} ${k} at ${st.pay}% · melt ${usd(c.melt)}`;
-  const f = (n, d) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
-  const conv = st.unit === 'g' ? '' : `${f(w, 3)} ${UNIT_LABEL[st.unit]} × ${st.unit === 'dwt' ? '1.5552' : '31.1035'} = <b>${f(c.grams, 3)} g</b><br>`;
-  $('mathBody').innerHTML = conv +
-    `${f(c.grams, 3)} g × ${f(c.p, 4)} (${k}) = <b>${f(c.pureG, 3)} g pure</b><br>` +
-    `${f(c.pureG, 3)} g ÷ 31.1035 = <b>${f(c.pureOz, 4)} ozt pure</b><br>` +
-    `${f(c.pureOz, 4)} ozt × ${usd(sp)} spot = <b>${usd(c.melt)} melt</b><br>` +
-    `${usd(c.melt)} × ${st.pay}% = <b>${usd(c.payout)} payout</b>`;
+  $('profitLine').innerHTML = `Est. profit ${usd(c.profit)} <span class="muted">· ${pctTxt(c.margin)} of melt · ${pctTxt(c.roi)} return</span>`;
+  $('payoutSub').textContent = `${w} ${UNIT_LABEL[st.unit]} ${k} at ${st.pay}% · melt ${usd(c.melt)} · before refining/dealer fees`;
+  $('mathBody').innerHTML = mathHtml(w, st.unit, m, k, st.pay, sp, c);
 }
 function addItem() {
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
   if (!(w > 0 && sp)) { focusWeight(); return; }
-  const c = calc(w, st.unit, m, k, st.pay, sp);
-  st.ticket.push({ id: Date.now(), metal: m, w, unit: st.unit, karat: k, pay: st.pay, spot: sp, melt: +c.melt.toFixed(2), payout: +c.payout.toFixed(2), pureOz: c.pureOz, at: new Date().toISOString() });
-  save('ticket', st.ticket);
+  const item = { id: Date.now(), metal: m, w, unit: st.unit, karat: k, pay: st.pay, spot: sp, spotAt: window.GT?.spotOf(m)?.updatedAt || new Date().toISOString(), at: new Date().toISOString(), note: '' };
+  st.ticket.push(compute(item)); saveTicket();
+  st.added++; save('added', st.added); if (st.added >= 3) $('karatHint').hidden = true;
   $('weight').value = '';
   flash($('addItem'));
-  renderTicket(true); update(); focusWeight();
+  renderTicket(item.id); update(); focusWeight();
 }
-function renderTicket(isNew) {
-  const t = st.ticket, list = $('ticketList');
+function setPay(v) { v = Math.round(+v * 10) / 10; if (!(v > 0 && v <= 150)) return; st.pay = v; save('pay', st.pay); renderHead(); update(); }
+
+/* ---------- ticket ---------- */
+function compute(i) { const c = calc(i.w, i.unit, i.metal, i.karat, i.pay, i.spot); Object.assign(i, { melt: c.melt, payout: c.payout, profit: c.profit, pureOz: c.pureOz }); i._c = c; return i; }
+function saveTicket() { save('ticket', st.ticket.map(({ _c, ...r }) => r)); }
+function saveOpen() { save('openItems', [...st.open]); }
+const byId = id => st.ticket.find(i => i.id === id);
+function totals() {
+  const t = st.ticket;
   $('ticketCount').textContent = t.length ? `· ${t.length} item${t.length > 1 ? 's' : ''}` : '';
-  const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0);
+  const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0), profit = Math.round((melt - total) * 100) / 100;
   $('ticketTotal').textContent = usd(total);
+  $('ticketProfit').innerHTML = t.length ? `Est. profit ${usd(profit)} · ${pctTxt(melt ? profit / melt * 100 : 0)} of melt · ${pctTxt(total ? profit / total * 100 : 0)} return` : '';
   $('ticketMeta').innerHTML = t.length ? `Melt ${usd(melt)}<br>${t.reduce((a, i) => a + i.pureOz, 0).toFixed(3)} ozt pure` : '';
-  list.innerHTML = t.length ? t.slice().reverse().map((i, n) => `<li class="${isNew && n === 0 ? 'new' : ''}"><div><div class="t">${i.w} ${UNIT_LABEL[i.unit]} · ${i.karat}${i.metal === 'silver' ? ' silver' : ''}</div><div class="s">${i.pay}% of ${usd(i.melt)} melt · spot ${usd(i.spot)}</div></div><div class="r"><div class="t">${usd(i.payout)}</div></div><button class="x" data-id="${i.id}" aria-label="Remove">×</button></li>`).join('')
-    : '<li class="empty">Items you add show up here with a running total.</li>';
+  $('expandAll').hidden = !t.length;
+  $('expandAll').textContent = t.length && t.every(i => st.open.has(i.id)) ? 'Collapse all' : 'Expand all';
+}
+function summaryHtml(i) {
+  return `<div class="t">${i.w} ${UNIT_LABEL[i.unit]} · ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ` <span class="note">${esc(i.note)}</span>` : ''}</div>
+    <div class="s">${i.pay}% of ${usd(i.melt)} melt · <span class="pf">profit ${usd(i.profit)}</span></div>`;
+}
+function detailsHtml(i) {
+  const c = i._c;
+  return `<dl class="kv">
+    <dt>Metal</dt><dd>${i.metal === 'gold' ? 'Gold' : 'Silver'}</dd>
+    <dt>Weight</dt><dd>${i.w} ${UNIT_LABEL[i.unit]}${i.unit === 'g' ? '' : ` = ${num(c.grams, 3)} g`}</dd>
+    <dt>Purity</dt><dd>${i.karat} · ${num(c.p * 100, 2)}% · ${num(c.pureG, 3)} g / ${num(c.pureOz, 4)} ozt pure</dd>
+    <dt>Spot</dt><dd>${usd(i.spot)}/ozt · ${String(i.spotAt || '').endsWith('|manual') ? 'entered manually ' + fmtWhen(i.spotAt.split('|')[0]) : 'locked ' + fmtWhen(i.spotAt || i.at)}</dd>
+    <dt>Pay</dt><dd>${i.pay}%</dd>
+    <dt>Melt</dt><dd>${usd(i.melt)}</dd>
+    <dt>Payout</dt><dd><b>${usd(i.payout)}</b></dd>
+    <dt>Est. profit</dt><dd class="pf"><b>${usd(i.profit)}</b> · ${pctTxt(c.margin)} of melt · ${pctTxt(c.roi)} return</dd>
+  </dl>`;
+}
+function itemHtml(i, isNew) {
+  const open = st.open.has(i.id), m = i.metal;
+  return `<li class="titem${open ? ' open' : ''}${isNew ? ' new' : ''}" data-item="${i.id}">
+    <div class="trow" data-act="toggle"><div class="tsum">${summaryHtml(i)}</div><div class="r"><div class="t tpay">${usd(i.payout)}</div></div><span class="chev">›</span></div>
+    ${open ? `<div class="tpanel">
+      <div class="tdetails">${detailsHtml(i)}</div>
+      <div class="edit">
+        <div class="erow"><label>Weight<input data-f="w" type="text" inputmode="decimal" value="${i.w}"></label>
+          <div class="seg mini" data-f="unit">${['g', 'dwt', 'oz'].map(u => `<button type="button" data-v="${u}" aria-selected="${i.unit === u}">${UNIT_LABEL[u]}</button>`).join('')}</div></div>
+        <div class="erow"><span class="elabel">Metal</span><div class="seg mini" data-f="metal">${['gold', 'silver'].map(x => `<button type="button" data-v="${x}" aria-selected="${m === x}">${x === 'gold' ? 'Gold' : 'Silver'}</button>`).join('')}</div></div>
+        <div class="karats small${m === 'silver' ? ' silver' : ''}" data-f="karat">${karatBtns(m, i.karat)}</div>
+        <div class="paychips small" data-f="pay"><span class="paylabel">Pay</span>${PRESETS.map(p => `<button type="button" data-v="${p}" class="${+i.pay === p ? 'on' : ''}">${p}</button>`).join('')}
+          <label class="paycustom${PRESETS.includes(+i.pay) ? '' : ' on'}"><input data-f="paycustom" type="text" inputmode="decimal" placeholder="__" value="${PRESETS.includes(+i.pay) ? '' : i.pay}">%</label></div>
+        ${sliderHtml()}
+        <div class="erow"><label>Locked spot ($/ozt)<input data-f="spot" type="text" inputmode="decimal" value="${i.spot}"></label>
+          <button type="button" class="ghost small" data-act="respot">Use current spot</button></div>
+        <label class="full">Note<input data-f="note" type="text" maxlength="60" placeholder="e.g. chain, 14k stamp" value="${esc(i.note)}"></label>
+        <details class="math"><summary>Show math</summary><div class="math-body tmath">${mathHtml(i.w, i.unit, m, i.karat, i.pay, i.spot, i._c)}</div></details>
+        <div class="actions"><button type="button" class="ghost small" data-act="dup">Duplicate</button><button type="button" class="ghost small danger" data-act="del">Remove</button><button type="button" class="ghost small" data-act="toggle">Done</button></div>
+      </div></div>` : ''}
+  </li>`;
+}
+function wireItem(li) {
+  const id = +li.dataset.item, i = byId(id), s = li.querySelector('.payslider');
+  if (s) li._paint = slider(s, () => i.pay, v => { i.pay = v; itemChanged(li, true); });
+}
+function renderTicket(newId) {
+  const list = $('ticketList');
+  st.ticket.forEach(i => i._c || compute(i));
+  list.innerHTML = st.ticket.length ? st.ticket.slice().reverse().map(i => itemHtml(i, i.id === newId)).join('') : '<li class="empty">Items you add show up here with a running total.</li>';
+  list.querySelectorAll('li.titem.open').forEach(wireItem);
+  totals();
+}
+function rerenderItem(li) {
+  const i = byId(+li.dataset.item); const tmp = document.createElement('ul'); tmp.innerHTML = itemHtml(i);
+  const nli = tmp.firstElementChild; li.replaceWith(nli); if (nli.classList.contains('open')) wireItem(nli); return nli;
+}
+/* live recalculation without rebuilding the inputs being typed in */
+function itemChanged(li, syncPay) {
+  const i = byId(+li.dataset.item); compute(i); saveTicket();
+  li.querySelector('.tsum').innerHTML = summaryHtml(i);
+  li.querySelector('.tpay').textContent = usd(i.payout);
+  li.querySelector('.tdetails').innerHTML = detailsHtml(i);
+  li.querySelector('.tmath').innerHTML = mathHtml(i.w, i.unit, i.metal, i.karat, i.pay, i.spot, i._c);
+  if (syncPay) {
+    const preset = PRESETS.includes(+i.pay);
+    li.querySelectorAll('[data-f="pay"] button').forEach(b => b.classList.toggle('on', +b.dataset.v === +i.pay));
+    const pc = li.querySelector('[data-f="paycustom"]'); pc.closest('.paycustom').classList.toggle('on', !preset);
+    if (document.activeElement !== pc) pc.value = preset ? '' : i.pay;
+    li._paint?.();
+  }
+  totals();
+}
+function bindTicket() {
+  const list = $('ticketList');
+  list.addEventListener('click', e => {
+    const li = e.target.closest('li.titem'); if (!li) return;
+    const id = +li.dataset.item, i = byId(id);
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'toggle') { st.open.has(id) ? st.open.delete(id) : st.open.add(id); saveOpen(); rerenderItem(li); totals(); return; }
+    if (act === 'del') { if (!confirm('Remove this item?')) return; st.ticket = st.ticket.filter(x => x.id !== id); st.open.delete(id); saveOpen(); saveTicket(); renderTicket(); return; }
+    if (act === 'dup') { const c = { ...i, id: Date.now(), at: new Date().toISOString() }; delete c._c; st.ticket.splice(st.ticket.indexOf(i) + 1, 0, compute(c)); saveTicket(); renderTicket(c.id); return; }
+    if (act === 'respot') { const sp = spot(i.metal); if (!sp) return; i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt || new Date().toISOString(); li.querySelector('[data-f="spot"]').value = sp; itemChanged(li); return; }
+    const b = e.target.closest('button[data-v], button[data-k]'); if (!b) return;
+    const f = b.parentElement.closest('[data-f]')?.dataset.f;
+    if (f === 'unit') { i.unit = b.dataset.v; compute(i); saveTicket(); rerenderItem(li); totals(); }
+    else if (f === 'metal' && i.metal !== b.dataset.v) {
+      i.metal = b.dataset.v; i.karat = st.karat[i.metal] || KARATS[i.metal][0][0];
+      const sp = spot(i.metal); if (sp) { i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt; }
+      compute(i); saveTicket(); rerenderItem(li); totals();
+    }
+    else if (f === 'karat') { i.karat = b.dataset.k; li.querySelectorAll('[data-f="karat"] button').forEach(x => x.classList.toggle('on', x === b)); itemChanged(li); }
+    else if (f === 'pay') { i.pay = +b.dataset.v; itemChanged(li, true); }
+  });
+  list.addEventListener('input', e => {
+    const li = e.target.closest('li.titem'); if (!li) return; const i = byId(+li.dataset.item), f = e.target.dataset.f, v = e.target.value;
+    if (f === 'w') { const n = parseNum(v); if (n) { i.w = n; itemChanged(li); } }
+    else if (f === 'spot') { const n = parseNum(v); if (n) { i.spot = n; i.spotAt = new Date().toISOString() + '|manual'; itemChanged(li); } }
+    else if (f === 'paycustom') { const n = parseNum(v); if (n && n <= 150) { i.pay = n; itemChanged(li, true); } }
+    else if (f === 'note') { i.note = v; saveTicket(); li.querySelector('.tsum').innerHTML = summaryHtml(i); }
+  });
+  $('expandAll').addEventListener('click', () => {
+    const all = st.ticket.every(i => st.open.has(i.id));
+    st.open = all ? new Set() : new Set(st.ticket.map(i => i.id)); saveOpen(); renderTicket();
+  });
 }
 function ticketText() {
   const t = st.ticket; if (!t.length) return '';
-  const lines = t.map((i, n) => `${n + 1}. ${i.w} ${UNIT_LABEL[i.unit]} ${i.karat}${i.metal === 'silver' ? ' silver' : ''} @ ${i.pay}% = ${usd(i.payout)}`);
-  return `Gold buy ticket ${new Date().toLocaleString('en-US')}\n${lines.join('\n')}\nTotal payout: ${usd(t.reduce((a, i) => a + i.payout, 0))}`;
+  const P = st.quoteProfit;
+  const lines = t.map((i, n) => `${n + 1}. ${i.w} ${UNIT_LABEL[i.unit]} ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ' (' + i.note + ')' : ''} @ ${i.pay}% = ${usd(i.payout)}${P ? ` · est. profit ${usd(i.profit)}` : ''}`);
+  const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0);
+  let s = `Gold buy ticket ${new Date().toLocaleString('en-US')}\n${lines.join('\n')}\nTotal payout: ${usd(total)}`;
+  if (P) s += `\nMelt value: ${usd(melt)}\nEst. profit: ${usd(melt - total)} (${pctTxt(melt ? (melt - total) / melt * 100 : 0)} of melt, before refining/dealer fees)`;
+  return s;
 }
 function focusWeight() { const w = $('weight'); if (document.activeElement !== w) w.focus({ preventScroll: true }); }
 function flash(el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 120); }
-function setPay(v) { if (!(v > 0 && v <= 150)) return; st.pay = +v; save('pay', st.pay); renderHead(); update(); }
 
 function bind() {
   $('weight').addEventListener('input', update);
@@ -115,12 +273,15 @@ function bind() {
   fastTap($('addItem'), addItem);
   $('unitSeg').querySelectorAll('button').forEach(b => fastTap(b, () => { st.unit = b.dataset.unit; save('unit', st.unit); renderHead(); update(); focusWeight(); }));
   $('payChips').querySelectorAll('button').forEach(b => fastTap(b, () => { setPay(+b.dataset.pay); focusWeight(); }));
-  $('payCustom').addEventListener('input', e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) setPay(v); });
+  $('payCustom').addEventListener('input', e => { const v = parseNum(e.target.value); if (v) setPay(v); });
   $('payCustom').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); focusWeight(); } });
+  paintMainSlider = slider($('paySlider'), () => st.pay, v => { st.pay = v; save('pay', v); renderHead(); update(); });
   $('mathBox').open = st.mathOpen;
   $('mathBox').addEventListener('toggle', () => save('mathOpen', $('mathBox').open));
-  $('ticketList').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (!b) return; st.ticket = st.ticket.filter(i => i.id !== +b.dataset.id); save('ticket', st.ticket); renderTicket(); });
-  $('clearTicket').addEventListener('click', () => { if (st.ticket.length && confirm('Clear this ticket?')) { st.ticket = []; save('ticket', st.ticket); renderTicket(); focusWeight(); } });
+  $('quoteProfit').checked = st.quoteProfit;
+  $('quoteProfit').addEventListener('change', e => { st.quoteProfit = e.target.checked; save('quoteProfit', st.quoteProfit); });
+  bindTicket();
+  $('clearTicket').addEventListener('click', () => { if (st.ticket.length && confirm('Clear this ticket?')) { st.ticket = []; st.open = new Set(); saveOpen(); saveTicket(); renderTicket(); focusWeight(); } });
   $('shareTicket').addEventListener('click', async () => {
     const text = ticketText(); if (!text) return;
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('shareTicket').textContent = 'Copied'; setTimeout(() => $('shareTicket').textContent = 'Share', 1500); } } catch {}
@@ -129,6 +290,7 @@ function bind() {
 window.Buy = {
   init() { bind(); renderHead(); st.lastMetal = metal(); renderKarats(); renderTicket(); update(); },
   refresh() { if (st.lastMetal !== metal()) { st.lastMetal = metal(); renderKarats(); } update(); },
-  focus: focusWeight
+  focus: focusWeight,
+  _ticketText: ticketText
 };
 })();

@@ -1,6 +1,6 @@
 # Gold Tracker
 
-A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout calculator (weight in g/dwt/ozt → one-tap karat → pay % → live payout → ticket). The **Prices** tab shows gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
+A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout calculator (weight in g/dwt/ozt → one-tap karat → pay % chips/slider → live payout and estimated profit → editable ticket). The **Prices** tab shows gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
 
 **Install on iPhone:** open the site in Safari → Share → Add to Home Screen.
 
@@ -16,3 +16,6 @@ A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout c
 By default the app uses the free, keyless Pollinations endpoint. To use your own model, deploy `worker/ai-proxy.js` as a Cloudflare Worker with your key stored as a secret, then paste the Worker URL into the app's AI settings (gear icon). Never put a key in the app's code.
 
 Holdings stay in the phone's localStorage. AI answers are not financial advice.
+
+## Updates
+Bump `VERSION` in `sw.js` and `APP_VERSION`/`BUILD_DATE` in `app.js` on every deploy. Installed copies check for a new service worker on launch, when brought to the foreground, and every 15 minutes, then show "Update available · tap to refresh".

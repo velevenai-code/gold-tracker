@@ -47,12 +47,14 @@
       <button data-pay="80">80</button><button data-pay="85">85</button><button data-pay="90">90</button>
       <label class="paycustom"><input id="payCustom" type="text" inputmode="decimal" placeholder="__" aria-label="Custom pay percent">%</label>
     </div>
+    <div class="payslider" id="paySlider" role="slider" aria-label="Pay percent" aria-valuemin="40" aria-valuemax="100"><div class="ps-track"><div class="ps-fill"></div><div class="ps-thumb"><span>75%</span></div></div></div>
     <form id="buyForm" class="weight-row" autocomplete="off">
       <input id="weight" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.00" aria-label="Weight" autofocus>
       <span class="wunit" id="weightUnit">g</span>
     </form>
     <div class="payout-box">
       <div class="payout" id="payout">$0.00</div>
+      <div class="profit" id="profitLine"></div>
       <div class="payout-sub" id="payoutSub">Type a weight</div>
     </div>
     <div class="karats" id="karats"></div>
@@ -65,11 +67,12 @@
   </section>
 
   <section class="card ticket">
-    <div class="card-title"><h2>Ticket <span class="muted" id="ticketCount"></span></h2>
+    <div class="card-title"><h2>Ticket <span class="muted" id="ticketCount"></span></h2><button class="ghost small" id="expandAll" hidden>Expand all</button></div>
+    <div class="ticket-total"><div><div class="k">Total payout</div><div class="v" id="ticketTotal">$0.00</div><div class="p" id="ticketProfit"></div></div><div class="r" id="ticketMeta"></div></div>
+    <div class="tbar"><label class="tog qprofit"><input type="checkbox" id="quoteProfit"> Include profit in shared quote</label>
       <div class="tbtns"><button class="ghost small" id="shareTicket">Share</button><button class="ghost small" id="clearTicket">Clear</button></div></div>
-    <div class="ticket-total"><div><div class="k">Total payout</div><div class="v" id="ticketTotal">$0.00</div></div><div class="r" id="ticketMeta"></div></div>
     <ul id="ticketList" class="hold-list"></ul>
-    <p class="fine">Each item locks the spot price at the moment it was added. Saved on this phone until you clear it.</p>
+    <p class="fine">Each item locks the spot price at the moment it was added. Profit is an estimate (melt value − payout) before refining or dealer fees. Saved on this phone until you clear it.</p>
   </section>
   </div>
 
@@ -173,7 +176,8 @@
     </ol>
     <p class="fine" id="dataStamp"></p>
   </section>
-  <footer class="fine center">1 troy oz = 31.1035 g · Prices in USD</footer>
+  <footer class="fine center">1 troy oz = 31.1035 g · Prices in USD<br><span id="appVersion"></span> · <a href="#" id="checkUpdate">Check for updates</a></footer>
+  <button id="updateBanner" class="update-banner" hidden>Update available · tap to refresh</button>
 </main>
 <script src="vendor/uPlot.iife.min.js"></script>
 <script src="buy.js"></script>

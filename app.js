@@ -1,6 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
+const APP_VERSION = '1.3.0', BUILD_DATE = '2026-11-27T11:20:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [['24k / .999 fine', 0.999], ['22k (91.7%)', 0.9167], ['18k (75%)', 0.75], ['14k (58.5%)', 0.585], ['10k (41.7%)', 0.417]],
   silver: [['.999 fine', 0.999], ['.925 sterling', 0.925], ['.900 coin', 0.9], ['.800', 0.8]]
@@ -265,6 +266,7 @@ function setView(v) {
   state.view = v;
   document.querySelectorAll('#viewSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
   $('viewBuy').hidden = v !== 'buy'; $('viewPrices').hidden = v !== 'prices';
+  document.body.classList.toggle('buy-view', v === 'buy');
   if (v === 'prices') drawChart(); else window.Buy?.focus();
 }
 function bind() {
@@ -302,7 +304,37 @@ async function init() {
   await loadData();
   render();
   fetchLive();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('appVersion').textContent = `v${APP_VERSION} · built ${fmtTime(BUILD_DATE)}`;
+  setupUpdates();
+}
+/* ---------- auto-update ---------- */
+async function setupUpdates() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  let reg, userAsked = false, waiting = null;
+  const banner = $('updateBanner');
+  const show = w => { waiting = w; banner.hidden = false; };
+  const watch = r => {
+    if (r.waiting && navigator.serviceWorker.controller) show(r.waiting);
+    r.addEventListener('updatefound', () => {
+      const nw = r.installing; if (!nw) return;
+      nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) show(nw); });
+    });
+  };
+  try { reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); watch(reg); } catch (e) { return; }
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (userAsked) { userAsked = false; location.reload(); } });
+  banner.addEventListener('click', () => {
+    userAsked = true; banner.textContent = 'Updating…';
+    (waiting || reg.waiting)?.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(() => location.reload(), 3000); // fallback
+  });
+  const check = () => reg.update().catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  addEventListener('focus', check);
+  setInterval(check, 15 * 60 * 1000);
+  $('checkUpdate').addEventListener('click', async e => {
+    e.preventDefault(); const a = $('checkUpdate'); a.textContent = 'Checking…';
+    await check(); setTimeout(() => { a.textContent = reg.waiting || reg.installing ? 'Update found' : 'You’re on the latest'; setTimeout(() => a.textContent = 'Check for updates', 2500); }, 1200);
+  });
 }
 init();
 })();

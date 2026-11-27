@@ -143,3 +143,53 @@ dialog::backdrop{background:rgba(20,24,26,.35)}
 .tbtns{display:flex;gap:6px}
 .hold-list li.new{animation:pop .5s ease}
 @keyframes pop{from{background:color-mix(in srgb,var(--sand) 30%,transparent)}to{background:transparent}}
+
+/* profit + pay slider */
+.profit{font-size:15px;font-weight:650;color:var(--up);margin-top:3px;font-variant-numeric:tabular-nums}
+.profit .muted{font-size:13px;font-weight:500}
+.payslider{position:relative;height:38px;margin:2px 4px 0;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer}
+.ps-track{position:absolute;left:14px;right:14px;top:17px;height:5px;border-radius:3px;background:var(--line)}
+.ps-fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--sand)}
+.ps-thumb{position:absolute;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:var(--card);border:2px solid var(--sand);
+  box-shadow:0 1px 4px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center}
+.ps-thumb span{font-size:10.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.payslider.drag .ps-thumb{transform:scale(1.12)}
+.qprofit{font-size:11.5px}
+.ticket-total .p{font-size:13px;font-weight:650;color:var(--up);margin-top:2px}
+.hold-list .s .pf{color:var(--up)}
+/* compact the buy view so Add stays above the iPhone keypad */
+.buy-view .wrap{padding-top:calc(env(safe-area-inset-top) + 8px)}
+.buy-view .top{margin-bottom:10px}
+.buy{padding:12px 12px 10px}
+.paychips{margin-top:8px}
+.weight-row{margin-top:4px;padding:2px 14px}
+.weight-row input{font-size:34px}
+.payout{font-size:48px}
+.payout-box{margin:6px 0 8px}
+.payout-sub{font-size:12px;margin-top:2px}
+.karats button{padding:12px 0 9px}
+
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 6px}
+.titem{display:block!important;padding:0!important}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;cursor:pointer}
+.tsum{flex:1;min-width:0}
+.note{font-weight:400;color:var(--muted);font-size:13px}
+.chev{color:var(--muted);font-size:20px;transition:transform .15s;width:14px;text-align:center}
+.titem.open .chev{transform:rotate(90deg)}
+.tpanel{padding:0 0 14px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0 0 12px;font-size:13px;background:var(--bg);border-radius:12px;padding:10px 12px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.kv .pf,.hold-list .pf{color:var(--up)}
+.edit .erow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:8px 0}
+.edit .erow label{flex:1}
+.elabel{font-size:12.5px;color:var(--muted)}
+.seg.mini button{padding:6px 12px;font-size:13.5px}
+.seg.mini button[aria-selected=true]{background:var(--card);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.karats.small button{font-size:14.5px;padding:9px 0 7px}
+.paychips.small button{font-size:13px;padding:6px 0;min-width:34px}
+.edit .actions{justify-content:flex-end}
+button.danger{color:var(--down)}
+.update-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:50;border:0;border-radius:999px;
+  background:var(--teal);color:#fff;font:inherit;font-weight:650;font-size:15px;padding:12px 20px;box-shadow:0 6px 24px rgba(0,0,0,.2)}
+footer a{color:var(--accent)}
+.ticket-total .r{white-space:nowrap}
