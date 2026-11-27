@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gold Tracker</title>
+<meta name="description" content="Gold and silver prices per troy ounce and per gram, with long-term history.">
+<meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181A" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Gold">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" class="logo">
+      <div>
+        <h1>Gold Tracker</h1>
+        <p class="sub" id="statusLine">Loading prices…</p>
+      </div>
+    </div>
+    <div class="seg" role="tablist" aria-label="Metal" id="metalSeg">
+      <button role="tab" data-metal="gold" aria-selected="true">Gold</button>
+      <button role="tab" data-metal="silver" aria-selected="false">Silver</button>
+    </div>
+  </header>
+
+  <section class="card price-card" aria-live="polite">
+    <div class="label"><span id="metalName">Gold</span> spot price <sup class="cite" data-cite="4">4</sup></div>
+    <div class="big" id="priceOz">—</div>
+    <div class="per">per troy ounce</div>
+    <div class="row">
+      <div class="chg" id="chgDay">—</div>
+      <div class="gram"><span id="priceG">—</span><span class="muted"> / gram</span></div>
+    </div>
+    <div class="fine" id="updated"></div>
+  </section>
+
+  <section class="card chart-card">
+    <div class="chart-head">
+      <div>
+        <div class="label" id="scrubDate">Price history</div>
+        <div class="scrub" id="scrubPrice">—</div>
+        <div class="fine" id="scrubGram"></div>
+      </div>
+      <div class="range-chg" id="rangeChg"></div>
+    </div>
+    <div id="chart" class="chart"></div>
+    <div class="ranges" id="ranges">
+      <button data-r="1M">1M</button><button data-r="6M">6M</button><button data-r="1Y" class="on">1Y</button>
+      <button data-r="5Y">5Y</button><button data-r="10Y">10Y</button><button data-r="20Y">20Y</button>
+      <button data-r="30Y">30Y</button><button data-r="50Y">50Y</button><button data-r="MAX">Max</button>
+    </div>
+    <div class="chart-foot">
+      <label class="tog"><input type="checkbox" id="logScale"> Log scale</label>
+      <span class="fine" id="chartNote"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><h2>My holdings</h2><button class="ghost" id="addToggle">+ Add</button></div>
+    <form id="addForm" class="add-form" hidden>
+      <div class="grid">
+        <label>Metal
+          <select id="hMetal"><option value="gold">Gold</option><option value="silver">Silver</option></select>
+        </label>
+        <label>Amount
+          <input id="hAmount" type="number" inputmode="decimal" step="any" min="0" placeholder="e.g. 2.5" required>
+        </label>
+        <label>Unit
+          <select id="hUnit"><option value="oz">troy oz</option><option value="g">grams</option></select>
+        </label>
+        <label>Purity
+          <select id="hPurity"></select>
+        </label>
+      </div>
+      <label class="full">Note (optional)
+        <input id="hNote" type="text" maxlength="40" placeholder="e.g. Maple Leaf coins">
+      </label>
+      <div class="actions"><button type="submit" class="primary">Save</button><button type="button" class="ghost" id="addCancel">Cancel</button></div>
+    </form>
+    <div id="holdTotals" class="totals"></div>
+    <ul id="holdList" class="hold-list"></ul>
+    <p class="fine">Saved only on this phone. Values use the live spot price × pure metal content; dealers pay less than spot.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><h2>Ask about gold</h2><button class="ghost small" id="aiSettingsBtn" aria-label="AI settings">⚙︎</button></div>
+    <div id="chat" class="chat">
+      <div class="msg bot">Ask me about gold or silver prices, history, or what your holdings are worth.</div>
+    </div>
+    <div class="chips" id="aiChips">
+      <button>What are my holdings worth?</button>
+      <button>How has gold done over 50 years?</button>
+      <button>Why did gold move today?</button>
+    </div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" type="text" placeholder="Ask a question…" autocomplete="off">
+      <button class="primary" type="submit" aria-label="Send">↑</button>
+    </form>
+    <p class="fine">AI answers can be wrong and aren't financial advice. Your prices and holdings are sent with each question.</p>
+    <dialog id="aiDialog">
+      <form method="dialog" class="dlg">
+        <h3>AI connection</h3>
+        <p class="fine">Leave blank to use the free default. To use your own model, enter an OpenAI-compatible chat endpoint (for example your own proxy). Keys belong on the proxy, never here.</p>
+        <label class="full">Endpoint URL<input id="aiEndpoint" type="url" placeholder="https://text.pollinations.ai/openai"></label>
+        <label class="full">Model<input id="aiModel" type="text" placeholder="openai"></label>
+        <div class="actions"><button class="primary" value="save">Save</button><button class="ghost" value="cancel">Cancel</button></div>
+      </form>
+    </dialog>
+  </section>
+
+  <section class="card sources">
+    <h2>Sources</h2>
+    <ol id="sourceList">
+      <li id="src1"><a href="https://www.worldbank.org/en/research/commodity-markets" target="_blank" rel="noopener">World Bank Commodity Price Data (Pink Sheet)</a> — monthly average gold &amp; silver, 1960 to latest month.</li>
+      <li id="src2"><a href="https://github.com/datasets/gold-prices" target="_blank" rel="noopener">datasets/gold-prices</a> — monthly gold before 1960 (Max range).</li>
+      <li id="src3"><a href="https://finance.yahoo.com/quote/GC%3DF/" target="_blank" rel="noopener">Yahoo Finance, COMEX futures GC=F / SI=F</a> — daily closes since Aug 2000; used for the prior close.</li>
+      <li id="src4"><a href="https://gold-api.com" target="_blank" rel="noopener">gold-api.com</a> — live spot price.</li>
+      <li id="src5"><a href="https://pollinations.ai" target="_blank" rel="noopener">Pollinations</a> — free AI model for “Ask about gold”.</li>
+    </ol>
+    <p class="fine" id="dataStamp"></p>
+  </section>
+  <footer class="fine center">1 troy oz = 31.1035 g · Prices in USD</footer>
+</main>
+<script src="vendor/uPlot.iife.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
