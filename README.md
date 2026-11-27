@@ -1,2 +1,18 @@
-# gold-tracker
-Gold &amp; silver price tracker PWA (per oz and per gram, 50+ years of history)
+# Gold Tracker
+
+A small installable web app (PWA) showing gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
+
+**Install on iPhone:** open the site in Safari → Share → Add to Home Screen.
+
+## Data (all real, no API keys)
+1. World Bank Commodity Price Data (Pink Sheet): monthly average gold and silver, 1960 to the latest month.
+2. [datasets/gold-prices](https://github.com/datasets/gold-prices): monthly gold before 1960.
+3. Yahoo Finance COMEX front-month futures (GC=F, SI=F): daily closes since Aug 2000, plus the prior close.
+4. [gold-api.com](https://gold-api.com): live spot price, fetched in the browser every minute.
+
+`scripts/update_data.py` rebuilds `data/prices.json`. The GitHub Action in `.github/workflows/update-data.yml` runs it several times a day and publishes the site to the `gh-pages` branch, which GitHub Pages serves.
+
+## AI
+By default the app uses the free, keyless Pollinations endpoint. To use your own model, deploy `worker/ai-proxy.js` as a Cloudflare Worker with your key stored as a secret, then paste the Worker URL into the app's AI settings (gear icon). Never put a key in the app's code.
+
+Holdings stay in the phone's localStorage. AI answers are not financial advice.
