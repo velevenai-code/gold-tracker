@@ -1,9 +1,14 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.5.0', BUILD_DATE = '2026-11-28T08:15:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.6.0', BUILD_DATE = '2026-11-28T08:40:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
-  gold: [['24k / .999 fine', 0.999], ['22k (91.7%)', 0.9167], ['18k (75%)', 0.75], ['14k (58.5%)', 0.585], ['10k (41.7%)', 0.417]],
+  gold: [
+    ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
+    ['21k (87.5%)', 21 / 24], ['20k (83.3%)', 20 / 24], ['18k (75%)', 0.75],
+    ['16k (66.7%)', 16 / 24], ['15k (62.5%)', 15 / 24], ['14k (58.5%)', 0.585],
+    ['12k (50%)', 0.5], ['10k (41.7%)', 0.417], ['9k (37.5%)', 9 / 24], ['8k (33.3%)', 8 / 24]
+  ],
   silver: [['.999 fine', 0.999], ['.925 sterling', 0.925], ['.900 coin', 0.9], ['.800', 0.8]]
 };
 const DEFAULT_AI = { endpoint: 'https://text.pollinations.ai/openai', model: 'openai' };

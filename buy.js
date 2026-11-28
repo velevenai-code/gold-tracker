@@ -2,7 +2,8 @@
 'use strict';
 const G = 31.1034768, DWT = 1.55517384; // grams per troy oz / per pennyweight
 const KARATS = {
-  gold: [['8k', 8 / 24], ['10k', 10 / 24], ['12k', 0.5], ['14k', 0.585], ['16k', 16 / 24], ['18k', 0.75], ['22k', 22 / 24], ['24k', 0.999]],
+  /* 14k stays 0.585 and 24k stays .999 so existing tickets keep the same math. New karats are k/24. */
+  gold: [['8k', 8 / 24], ['9k', 9 / 24], ['10k', 10 / 24], ['14k', 0.585], ['18k', 18 / 24], ['22k', 22 / 24], ['24k', 0.999], ['12k', 12 / 24], ['15k', 15 / 24], ['16k', 16 / 24], ['20k', 20 / 24], ['21k', 21 / 24], ['23k', 23 / 24]],
   silver: [['.999', 0.999], ['.958', 0.958], ['.925', 0.925], ['.900', 0.9], ['.800', 0.8]]
 };
 const PRESETS = [60, 65, 70, 75, 80, 85, 90], PMIN = 40, PMAX = 100;
@@ -338,6 +339,8 @@ window.Buy = {
   _stored: () => st.ticket.map(({ w, unit, payout, melt, currency, spot }) => ({ w, unit, payout, melt, currency: currency || 'USD', spot })),
   _unit: () => st.unit,
   _cur: cur,
-  _money: money
+  _money: money,
+  _karats: () => KARATS,
+  _purityOf: purityOf
 };
 })();
