@@ -150,7 +150,8 @@ async function fetchFromCoinbase() {
   ]);
   const gu = parseFloat(gUsd?.data?.amount), su = parseFloat(sUsd?.data?.amount);
   const gc = parseFloat(gCad?.data?.amount), sc = parseFloat(sCad?.data?.amount);
-  const cadPerUsd = parseFloat(fx?.data?.amount);
+  let cadPerUsd = parseFloat(fx?.data?.amount);
+  if (!(cadPerUsd > 0) && gc > 0 && gu > 0) cadPerUsd = gc / gu;
   if (!(gu > 0 && su > 0)) throw new Error('coinbase');
   const at = new Date().toISOString();
   return packQuote(gu, su, gc, sc, cadPerUsd, at, 'coinbase', 'coinbase');
