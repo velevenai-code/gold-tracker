@@ -27,6 +27,18 @@ const parseNum = s => { const v = parseFloat(String(s || '').replace(',', '.'));
 const weightVal = () => parseNum($('weight').value);
 const fmtWhen = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
 
+/* Display conversions only. Stored i.w / i.unit never change unless the user edits the weight. */
+function toGrams(w, unit) { return unit === 'g' ? +w : unit === 'dwt' ? +w * DWT : +w * G; }
+function fromGrams(g, unit) { return unit === 'g' ? g : unit === 'dwt' ? g / DWT : g / G; }
+function dispW(i, unit) { unit = unit || st.unit; return i.unit === unit ? +i.w : fromGrams(toGrams(i.w, i.unit), unit); }
+function rawW(w, unit, exact) {
+  if (exact) return String(w);
+  const d = unit === 'oz' ? 4 : unit === 'dwt' ? 2 : 3;
+  return Number(w).toLocaleString('en-US', { maximumFractionDigits: d, useGrouping: false });
+}
+function fmtDisp(i, unit) { unit = unit || st.unit; return rawW(dispW(i, unit), unit, i.unit === unit); }
+function labelW(i, unit) { unit = unit || st.unit; return fmtDisp(i, unit) + ' ' + UNIT_LABEL[unit]; }
+
 /* Melt is rounded to cents first so melt − payout = profit exactly as displayed. */
 function calc(w, unit, m, k, pay, sp) {
   const grams = unit === 'g' ? w : unit === 'dwt' ? w * DWT : w * G;
@@ -108,7 +120,8 @@ function renderHead() {
 }
 function update() {
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
-  $('buySpot').innerHTML = sp ? `${m === 'gold' ? 'Gold' : 'Silver'} ${usd(sp)}/ozt <sup class="cite" data-cite="4">4</sup><br>${usd(sp / G)}/g · ${usd(sp / G * DWT)}/dwt${window.GT?.offline() ? ' · offline' : ''}` : 'Loading spot…';
+  const fresh = window.GT?.freshness?.() || '';
+  $('buySpot').innerHTML = sp ? `${m === 'gold' ? 'Gold' : 'Silver'} ${usd(sp)}/ozt <sup class="cite" data-cite="4">4</sup><br>${usd(sp / G)}/g · ${usd(sp / G * DWT)}/dwt${window.GT?.offline() ? ' · offline' : ''}${fresh ? `<span class="fresh">${fresh}</span>` : ''}` : 'Loading spot…';
   $('addItem').disabled = !(w > 0 && sp);
   if (!sp) { $('payout').textContent = '—'; $('profitLine').textContent = ''; $('payoutSub').textContent = 'Waiting for the spot price'; return; }
   if (!(w > 0)) {
@@ -147,19 +160,22 @@ function totals() {
   const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0), profit = Math.round((melt - total) * 100) / 100;
   $('ticketTotal').textContent = usd(total);
   $('ticketProfit').innerHTML = t.length ? `Est. profit ${usd(profit)} · ${pctTxt(melt ? profit / melt * 100 : 0)} of melt · ${pctTxt(total ? profit / total * 100 : 0)} return` : '';
-  $('ticketMeta').innerHTML = t.length ? `Melt ${usd(melt)}<br>${t.reduce((a, i) => a + i.pureOz, 0).toFixed(3)} ozt pure` : '';
+  const grams = t.reduce((a, i) => a + toGrams(i.w, i.unit), 0);
+  const pureG = t.reduce((a, i) => a + (i._c ? i._c.pureG : 0), 0);
+  const u = st.unit, ul = UNIT_LABEL[u];
+  $('ticketMeta').innerHTML = t.length ? `${rawW(fromGrams(grams, u), u, false)} ${ul} total<br>${rawW(fromGrams(pureG, u), u, false)} ${ul} pure<br>Melt ${usd(melt)}` : '';
   $('expandAll').hidden = !t.length;
   $('expandAll').textContent = t.length && t.every(i => st.open.has(i.id)) ? 'Collapse all' : 'Expand all';
 }
 function summaryHtml(i) {
-  return `<div class="t">${i.w} ${UNIT_LABEL[i.unit]} · ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ` <span class="note">${esc(i.note)}</span>` : ''}</div>
+  return `<div class="t">${labelW(i)} · ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ` <span class="note">${esc(i.note)}</span>` : ''}</div>
     <div class="s">${i.pay}% of ${usd(i.melt)} melt · <span class="pf">profit ${usd(i.profit)}</span></div>`;
 }
 function detailsHtml(i) {
   const c = i._c;
   return `<dl class="kv">
     <dt>Metal</dt><dd>${i.metal === 'gold' ? 'Gold' : 'Silver'}</dd>
-    <dt>Weight</dt><dd>${i.w} ${UNIT_LABEL[i.unit]}${i.unit === 'g' ? '' : ` = ${num(c.grams, 3)} g`}</dd>
+    <dt>Weight</dt><dd>${labelW(i)}${st.unit !== i.unit ? ` <span class="muted">(${i.w} ${UNIT_LABEL[i.unit]} as entered)</span>` : (i.unit === 'g' ? '' : ` = ${num(c.grams, 3)} g`)}</dd>
     <dt>Purity</dt><dd>${i.karat} · ${num(c.p * 100, 2)}% · ${num(c.pureG, 3)} g / ${num(c.pureOz, 4)} ozt pure</dd>
     <dt>Spot</dt><dd>${usd(i.spot)}/ozt · ${String(i.spotAt || '').endsWith('|manual') ? 'entered manually ' + fmtWhen(i.spotAt.split('|')[0]) : 'locked ' + fmtWhen(i.spotAt || i.at)}</dd>
     <dt>Pay</dt><dd>${i.pay}%</dd>
@@ -175,8 +191,8 @@ function itemHtml(i, isNew) {
     ${open ? `<div class="tpanel">
       <div class="tdetails">${detailsHtml(i)}</div>
       <div class="edit">
-        <div class="erow"><label>Weight<input data-f="w" type="text" inputmode="decimal" value="${i.w}"></label>
-          <div class="seg mini" data-f="unit">${['g', 'dwt', 'oz'].map(u => `<button type="button" data-v="${u}" aria-selected="${i.unit === u}">${UNIT_LABEL[u]}</button>`).join('')}</div></div>
+        <div class="erow"><label>Weight<input data-f="w" type="text" inputmode="decimal" value="${fmtDisp(i)}"></label>
+          <div class="seg mini" data-f="unit">${['g', 'dwt', 'oz'].map(u => `<button type="button" data-v="${u}" aria-selected="${st.unit === u}">${UNIT_LABEL[u]}</button>`).join('')}</div></div>
         <div class="erow"><span class="elabel">Metal</span><div class="seg mini" data-f="metal">${['gold', 'silver'].map(x => `<button type="button" data-v="${x}" aria-selected="${m === x}">${x === 'gold' ? 'Gold' : 'Silver'}</button>`).join('')}</div></div>
         <div class="karats small${m === 'silver' ? ' silver' : ''}" data-f="karat">${karatBtns(m, i.karat)}</div>
         <div class="paychips small" data-f="pay"><span class="paylabel">Pay</span>${PRESETS.map(p => `<button type="button" data-v="${p}" class="${+i.pay === p ? 'on' : ''}">${p}</button>`).join('')}
@@ -233,7 +249,7 @@ function bindTicket() {
     if (act === 'respot') { const sp = spot(i.metal); if (!sp) return; i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt || new Date().toISOString(); li.querySelector('[data-f="spot"]').value = sp; itemChanged(li); return; }
     const b = e.target.closest('button[data-v], button[data-k]'); if (!b) return;
     const f = b.parentElement.closest('[data-f]')?.dataset.f;
-    if (f === 'unit') { i.unit = b.dataset.v; compute(i); saveTicket(); rerenderItem(li); totals(); }
+    if (f === 'unit') { st.unit = b.dataset.v; save('unit', st.unit); renderHead(); update(); renderTicket(); return; }
     else if (f === 'metal' && i.metal !== b.dataset.v) {
       i.metal = b.dataset.v; i.karat = st.karat[i.metal] || KARATS[i.metal][0][0];
       const sp = spot(i.metal); if (sp) { i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt; }
@@ -244,7 +260,15 @@ function bindTicket() {
   });
   list.addEventListener('input', e => {
     const li = e.target.closest('li.titem'); if (!li) return; const i = byId(+li.dataset.item), f = e.target.dataset.f, v = e.target.value;
-    if (f === 'w') { const n = parseNum(v); if (n) { i.w = n; itemChanged(li); } }
+    if (f === 'w') {
+      const n = parseNum(v); if (!n) return;
+      const shown = parseNum(fmtDisp(i));
+      if (n === shown) return; // ignore formatted/rounded display written back into the field
+      const grams = toGrams(n, st.unit);
+      if (Math.abs(grams - toGrams(i.w, i.unit)) < 1e-9) return;
+      i.w = i.unit === st.unit ? n : fromGrams(grams, i.unit);
+      itemChanged(li);
+    }
     else if (f === 'spot') { const n = parseNum(v); if (n) { i.spot = n; i.spotAt = new Date().toISOString() + '|manual'; itemChanged(li); } }
     else if (f === 'paycustom') { const n = parseNum(v); if (n && n <= 150) { i.pay = n; itemChanged(li, true); } }
     else if (f === 'note') { i.note = v; saveTicket(); li.querySelector('.tsum').innerHTML = summaryHtml(i); }
@@ -271,7 +295,7 @@ function bind() {
   $('buyForm').addEventListener('submit', e => { e.preventDefault(); addItem(); });
   $('weight').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
   fastTap($('addItem'), addItem);
-  $('unitSeg').querySelectorAll('button').forEach(b => fastTap(b, () => { st.unit = b.dataset.unit; save('unit', st.unit); renderHead(); update(); focusWeight(); }));
+  $('unitSeg').querySelectorAll('button').forEach(b => fastTap(b, () => { st.unit = b.dataset.unit; save('unit', st.unit); renderHead(); update(); renderTicket(); focusWeight(); }));
   $('payChips').querySelectorAll('button').forEach(b => fastTap(b, () => { setPay(+b.dataset.pay); focusWeight(); }));
   $('payCustom').addEventListener('input', e => { const v = parseNum(e.target.value); if (v) setPay(v); });
   $('payCustom').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); focusWeight(); } });
@@ -291,6 +315,9 @@ window.Buy = {
   init() { bind(); renderHead(); st.lastMetal = metal(); renderKarats(); renderTicket(); update(); },
   refresh() { if (st.lastMetal !== metal()) { st.lastMetal = metal(); renderKarats(); } update(); },
   focus: focusWeight,
-  _ticketText: ticketText
+  _ticketText: ticketText,
+  _toGrams: toGrams, _fromGrams: fromGrams, _dispW: dispW, _fmtDisp: fmtDisp,
+  _stored: () => st.ticket.map(({ w, unit, payout, melt }) => ({ w, unit, payout, melt })),
+  _unit: () => st.unit
 };
 })();

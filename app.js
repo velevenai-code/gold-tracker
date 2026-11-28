@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.3.0', BUILD_DATE = '2026-11-27T11:20:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.4.0', BUILD_DATE = '2026-11-28T07:50:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [['24k / .999 fine', 0.999], ['22k (91.7%)', 0.9167], ['18k (75%)', 0.75], ['14k (58.5%)', 0.585], ['10k (41.7%)', 0.417]],
   silver: [['.999 fine', 0.999], ['.925 sterling', 0.925], ['.900 coin', 0.9], ['.800', 0.8]]
@@ -43,15 +43,108 @@ async function loadData() {
   }
   if (!state.series.silver) $('metalSeg').hidden = true;
 }
+const LIVE_MS = 45000;
+const liveCtl = { busy: false, timer: 0, freshTimer: 0, fail: 0, pollMs: LIVE_MS, lastSource: '', fetches: 0 };
+async function fetchJson(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+async function fetchFromCoinbase() {
+  const [g, s] = await Promise.all([
+    fetchJson('https://api.coinbase.com/v2/prices/XAU-USD/spot'),
+    fetchJson('https://api.coinbase.com/v2/prices/XAG-USD/spot')
+  ]);
+  const gp = parseFloat(g?.data?.amount), sp = parseFloat(s?.data?.amount);
+  if (!(gp > 0 && sp > 0)) throw new Error('coinbase');
+  const at = new Date().toISOString();
+  return { gold: { price: gp, updatedAt: at }, silver: { price: sp, updatedAt: at }, source: 'coinbase' };
+}
+async function fetchFromGoldApi() {
+  const [g, s] = await Promise.all(['XAU', 'XAG'].map(sym => fetchJson('https://api.gold-api.com/price/' + sym)));
+  if (!(g?.price > 0 && s?.price > 0)) throw new Error('gold-api');
+  return { gold: { price: g.price, updatedAt: g.updatedAt }, silver: { price: s.price, updatedAt: s.updatedAt }, source: 'gold-api' };
+}
+function cents(v) { return v == null || isNaN(v) ? null : Math.round(Number(v) * 100); }
+function pulsePrices() {
+  ['priceOz', 'buySpot'].forEach(id => { const el = $(id); if (!el) return; el.classList.remove('price-pulse'); void el.offsetWidth; el.classList.add('price-pulse'); });
+  const card = document.querySelector('.price-card'); if (card) { card.classList.remove('price-pulse'); void card.offsetWidth; card.classList.add('price-pulse'); }
+}
+function fmtClock(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+}
+function fmtAgo(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const s = Math.max(0, Math.round((Date.now() - d) / 1000));
+  if (s < 60) return `Updated ${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `Updated ${m}m ago`;
+  return `Updated ${Math.floor(m / 60)}h ago`;
+}
+function freshnessText(iso, offline) {
+  if (!iso) return '';
+  const clock = fmtClock(iso);
+  if (offline) return 'Offline · showing last saved price · as of ' + clock;
+  return `${fmtAgo(iso)} · as of ${clock}`;
+}
+function paintFresh() {
+  if (!state.data) return;
+  const sp = spotOf(state.metal);
+  const when = sp?.updatedAt;
+  const line = freshnessText(when, state.offline);
+  const el = $('updated');
+  if (el) el.textContent = line || (state.offline ? 'Offline · showing last saved price from ' + (when ? fmtTime(when) : '') : '');
+  const f = document.querySelector('#buySpot .fresh');
+  if (f && line) f.textContent = line;
+}
+function scheduleLive() {
+  clearTimeout(liveCtl.timer);
+  if (document.visibilityState !== 'visible') return;
+  const delay = liveCtl.fail ? Math.min(liveCtl.pollMs * 2 ** liveCtl.fail, 5 * 60 * 1000) : liveCtl.pollMs;
+  liveCtl.timer = setTimeout(() => fetchLive(), delay);
+}
 async function fetchLive() {
+  if (liveCtl.busy) return;
+  if (document.visibilityState !== 'visible') return;
+  liveCtl.busy = true;
+  liveCtl.fetches++;
+  const prev = state.live;
   try {
-    const [g, s] = await Promise.all(['XAU', 'XAG'].map(sym => fetch('https://api.gold-api.com/price/' + sym, { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(r.status))));
-    state.live = { gold: { price: g.price, updatedAt: g.updatedAt }, silver: { price: s.price, updatedAt: s.updatedAt }, fetchedAt: new Date().toISOString() };
+    let quote;
+    try { quote = await fetchFromCoinbase(); }
+    catch (e) { quote = await fetchFromGoldApi(); }
+    state.live = { gold: quote.gold, silver: quote.silver, fetchedAt: new Date().toISOString(), source: quote.source };
+    liveCtl.lastSource = quote.source;
     localStorage.setItem('live', JSON.stringify(state.live));
     state.offline = false;
-  } catch (e) { state.offline = true; }
-  render();
+    liveCtl.fail = 0;
+    const m = state.metal;
+    const changed = cents(prev?.[m]?.price) != null && cents(state.live[m].price) != null && cents(prev[m].price) !== cents(state.live[m].price);
+    render();
+    if (changed) pulsePrices();
+  } catch (e) {
+    state.offline = true;
+    liveCtl.fail++;
+    render();
+  } finally {
+    liveCtl.busy = false;
+    scheduleLive();
+  }
 }
+function setupLive() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { fetchLive(); startFreshClock(); }
+    else { clearTimeout(liveCtl.timer); stopFreshClock(); }
+  });
+  addEventListener('online', () => { if (document.visibilityState === 'visible') fetchLive(); });
+  startFreshClock();
+}
+function startFreshClock() {
+  stopFreshClock();
+  liveCtl.freshTimer = setInterval(paintFresh, 1000);
+}
+function stopFreshClock() { clearInterval(liveCtl.freshTimer); liveCtl.freshTimer = 0; }
 function spotOf(m) {
   const l = state.live?.[m], d = state.data?.metals?.[m]?.spot;
   if (l && d) return new Date(l.updatedAt) >= new Date(d.updatedAt) ? l : d;
@@ -94,8 +187,7 @@ function render() {
     chg.className = 'chg ' + (d >= 0 ? 'up' : 'down');
     chg.innerHTML = `${signed(d)} (${pct(d / rc.price * 100)}) <span class="muted">vs prior close</span> <sup class="cite" data-cite="3">3</sup>`;
   } else { chg.textContent = ''; chg.className = 'chg'; }
-  const when = sp?.updatedAt ? fmtTime(sp.updatedAt) : '';
-  $('updated').textContent = (state.offline ? 'Offline · showing last saved price from ' : 'Updated ') + when;
+  paintFresh();
   $('statusLine').textContent = state.offline ? 'Offline · last data ' + fmtTime(state.data.generatedAt) : 'USD · per troy oz & gram';
   $('dataStamp').textContent = 'History file refreshed ' + fmtTime(state.data.generatedAt) + '.';
   document.querySelectorAll('#ranges button').forEach(b => b.classList.toggle('on', b.dataset.r === state.range));
@@ -292,12 +384,19 @@ function bind() {
   document.addEventListener('click', e => { const c = e.target.closest('sup.cite'); if (!c) return; const li = $('src' + c.dataset.cite); if (!li) return; li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500); });
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawChart, 150); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', drawChart);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { fetchLive(); } });
-  addEventListener('online', fetchLive);
-  setInterval(() => { if (!document.hidden) fetchLive(); }, 60000);
+  setupLive();
 }
 
-window.GT = { spotOf: m => spotOf(m), metal: () => state.metal, offline: () => !!state.offline };
+window.GT = {
+  spotOf: m => spotOf(m), metal: () => state.metal, offline: () => !!state.offline,
+  freshness: () => freshnessText(spotOf(state.metal)?.updatedAt, state.offline),
+  source: () => state.live?.source || liveCtl.lastSource || '',
+  fetches: () => liveCtl.fetches,
+  busy: () => liveCtl.busy,
+  setPollMs: ms => { liveCtl.pollMs = Math.max(250, +ms || LIVE_MS); if (document.visibilityState === 'visible') scheduleLive(); },
+  pollMs: () => liveCtl.pollMs,
+  fetchLive
+};
 async function init() {
   bind(); fillPurity();
   window.Buy?.init(); setView('buy');
