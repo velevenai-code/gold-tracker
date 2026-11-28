@@ -13,7 +13,7 @@ A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout c
 
 A USD / CAD toggle in the header converts live spot, Buy-tab math, payouts, profit, ticket totals, holdings, and the chart. Ticket items remember the currency and locked spot they were priced in; older items without a currency field are treated as USD. Tapping “Use current spot” updates both the locked price and the item’s currency. Money is labeled `$` or `C$`.
 
-Gold karat chips on the Buy tab (and in ticket edit and holdings) are 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 23 and 24k. New karats use purity k/24; 14k stays 58.5% and 24k stays .999 so existing tickets do not change. On a phone the chips wrap to two rows, with the most common (8, 9, 10, 14, 18, 22, 24k) on the first row.
+Gold karat chips on the Buy tab (and in ticket edit and holdings) are 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 23 and 24k. New karats use purity k/24; 14k stays 58.5% and 24k stays .999 so existing tickets do not change. On a phone the chips wrap to two rows, with the most common (8, 9, 10, 14, 18, 22, 24k) on the first row and the rest shifted one column right so 23k lines up under 24k.
 
 The Buy tab unit toggle (g / dwt / ozt) only changes how ticket weights are shown. The amount you typed is stored as-is and is converted for display (1 dwt = 1.55517 g, 1 ozt = 31.1035 g), so toggling back and forth does not drift.
 

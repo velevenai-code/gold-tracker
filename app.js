@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.6.0', BUILD_DATE = '2026-11-28T08:40:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.6.1', BUILD_DATE = '2026-11-28T08:50:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
