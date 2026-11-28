@@ -6,6 +6,8 @@ Sources
  [2] datasets/gold-prices on GitHub, monthly gold, 1833+ (used only before 1960)
  [3] Yahoo Finance chart data, COMEX front-month futures GC=F / SI=F, daily closes, 2000+
  [4] gold-api.com live spot (also fetched live in the browser)
+ [5] USD/CAD: FRED DEXCAUS if available, otherwise World Bank PA.NUS.FCRF (annual from 1960)
+     plus Bank of Canada FXUSDCAD (daily from 2017). Values are Canadian dollars per 1 USD.
 If a source fails, the previous values in prices.json are kept.
 """
 import csv, io, json, os, re, sys, time, datetime as dt, urllib.request
@@ -91,6 +93,58 @@ def spot(symbol):
     j = json.loads(get(f"https://api.gold-api.com/price/{symbol}"))
     return float(j["price"]), j.get("updatedAt")
 
+def fred_cad():
+    txt = get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCAUS", timeout=40).decode()
+    rows = []
+    for row in csv.DictReader(io.StringIO(txt)):
+        d, v = row.get("observation_date"), (row.get("DEXCAUS") or "").strip()
+        if d and v and v != ".":
+            rows.append([d, round(float(v), 6)])
+    if len(rows) < 100:
+        raise RuntimeError("FRED DEXCAUS too short")
+    return rows, "FRED DEXCAUS (CAD per 1 USD)", "https://fred.stlouisfed.org/series/DEXCAUS"
+
+def boc_and_worldbank_cad():
+    wb = json.loads(get("https://api.worldbank.org/v2/country/CAN/indicator/PA.NUS.FCRF?format=json&per_page=200&date=1960:2026", timeout=30))
+    annual = []
+    for row in (wb[1] or []):
+        if row.get("value") is None:
+            continue
+        annual.append([f"{row['date']}-07-01", round(float(row["value"]), 6)])
+    annual.sort()
+    boc = json.loads(get("https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?start_date=2017-01-01", timeout=30))
+    daily = []
+    for o in boc.get("observations") or []:
+        v = (o.get("FXUSDCAD") or {}).get("v")
+        if v:
+            daily.append([o["d"], round(float(v), 6)])
+    if not daily and not annual:
+        raise RuntimeError("no USD/CAD observations")
+    cut = daily[0][0] if daily else "9999"
+    rows, seen = [], set()
+    for d, v in [r for r in annual if r[0] < cut] + daily:
+        if d in seen:
+            continue
+        seen.add(d)
+        rows.append([d, v])
+    src = "World Bank PA.NUS.FCRF (annual official CAD per USD, 1960–2016) and Bank of Canada FXUSDCAD (daily from 2017)"
+    return rows, src, "https://www.bankofcanada.ca/valet/docs"
+
+def fetch_fx(old):
+    try:
+        rows, src, url = fred_cad()
+    except Exception as e:
+        rows, src, url = boc_and_worldbank_cad()
+    return {
+        "cadPerUsd": rows,
+        "source": src,
+        "sourceUrl": url,
+        "start": rows[0][0],
+        "end": rows[-1][0],
+        "updatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
 def main():
     old = load_old()
     out = {"generatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -133,6 +187,12 @@ def main():
         except Exception as e:
             errors.append(f"gold-api {ssym}: {e}")
 
+    try:
+        out["fx"] = fetch_fx(old)
+    except Exception as e:
+        errors.append(f"usd/cad fx: {e}")
+        if old.get("fx"):
+            out["fx"] = old["fx"]
     out["errors"] = errors
     for k, m in out["metals"].items():
         if not m.get("monthly") or not m.get("daily"):
