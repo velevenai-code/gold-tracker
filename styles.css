@@ -202,3 +202,8 @@ footer a{color:var(--accent)}
   100%{background:transparent}
 }
 .ticket-total .r{white-space:normal;line-height:1.35}
+
+.top-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#fxSeg button{padding:5px 11px;font-size:13px}
+.msg .retry-ai{margin-top:8px}
+.msg.typing{color:var(--muted)}

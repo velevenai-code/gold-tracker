@@ -1,28 +1,85 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.4.0', BUILD_DATE = '2026-11-28T07:50:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.5.0', BUILD_DATE = '2026-11-28T08:15:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [['24k / .999 fine', 0.999], ['22k (91.7%)', 0.9167], ['18k (75%)', 0.75], ['14k (58.5%)', 0.585], ['10k (41.7%)', 0.417]],
   silver: [['.999 fine', 0.999], ['.925 sterling', 0.925], ['.900 coin', 0.9], ['.800', 0.8]]
 };
 const DEFAULT_AI = { endpoint: 'https://text.pollinations.ai/openai', model: 'openai' };
+const WORKER_URL = ''; // optional Cloudflare Worker; leave unset so the public PWA stays keyless
+const AI_TIMEOUT = 12000, AI_CACHE_MS = 4 * 60 * 1000;
 const $ = id => document.getElementById(id);
+function migrateLive(raw) {
+  try {
+    const live = JSON.parse(raw || '{}');
+    if (!live || !live.gold) return live || {};
+    if (live.gold.usd) return live; // already v1.5 shape
+    if (live.gold.price != null) {
+      return {
+        gold: { usd: { price: live.gold.price, updatedAt: live.gold.updatedAt } },
+        silver: live.silver?.price != null ? { usd: { price: live.silver.price, updatedAt: live.silver.updatedAt } } : (live.silver || {}),
+        fetchedAt: live.fetchedAt, source: live.source
+      };
+    }
+    return live;
+  } catch { return {}; }
+}
 const state = {
   metal: localStorage.getItem('metal') || 'gold',
   range: localStorage.getItem('range') || '1Y',
   log: localStorage.getItem('log') === '1',
   view: 'buy',
-  data: null, live: JSON.parse(localStorage.getItem('live') || '{}'),
+  currency: localStorage.getItem('currency') === 'CAD' ? 'CAD' : 'USD',
+  data: null, live: migrateLive(localStorage.getItem('live')),
+  fxLive: null, fxRows: [],
   holdings: JSON.parse(localStorage.getItem('holdings') || '[]'),
-  chat: [], plot: null, series: {}
+  chat: [], plot: null, series: {},
+  askOpts: null
 };
-const usd = (v, d) => v == null || isNaN(v) ? '—' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 });
-const signed = (v, d) => (v >= 0 ? '+' : '−') + usd(Math.abs(v), d);
+const currency = () => state.currency === 'CAD' ? 'CAD' : 'USD';
+function money(v, d, cur) {
+  if (v == null || isNaN(v)) return '—';
+  cur = cur || currency();
+  const n = Number(v).toLocaleString('en-US', { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 });
+  return (cur === 'CAD' ? 'C$' : '$') + n;
+}
+const usd = (v, d) => money(v, d);
+const signed = (v, d) => (v >= 0 ? '+' : '−') + money(Math.abs(v), d);
 const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
 const fmtDate = (t, monthly) => new Date(t * 1000).toLocaleDateString('en-US', monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
 const toT = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;
+function fxRate() {
+  if (state.fxLive > 0) return state.fxLive;
+  const rows = state.fxRows;
+  return rows?.length ? rows[rows.length - 1][1] : null;
+}
+function fxAt(t) {
+  const rows = state.fxRows, live = state.fxLive;
+  if (t == null || t <= 0) return live || (rows && rows[rows.length - 1][1]) || null;
+  if (!rows || !rows.length) return live || null;
+  const firstT = toT(rows[0][0]);
+  if (t < firstT) return rows[0][1];
+  let lo = 0, hi = rows.length - 1, ans = 0;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (toT(rows[mid][0]) <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  const lastT = toT(rows[rows.length - 1][0]);
+  if (t > lastT && live > 0) return live;
+  return rows[ans][1];
+}
+function convert(amount, from, to) {
+  from = from || 'USD'; to = to || currency();
+  if (amount == null || isNaN(amount) || from === to) return amount;
+  const fx = fxRate();
+  if (!(fx > 0)) return amount;
+  return from === 'USD' ? amount * fx : amount / fx;
+}
+function toCur(usdPrice, t, cur) {
+  cur = cur || currency();
+  if (usdPrice == null || isNaN(usdPrice) || cur !== 'CAD') return usdPrice;
+  const fx = t != null ? fxAt(t) : fxRate();
+  return fx > 0 ? usdPrice * fx : usdPrice;
+}
 
 /* ---------- data ---------- */
 async function loadData() {
@@ -41,29 +98,77 @@ async function loadData() {
     const pts = md.monthly.filter(p => p[0] < firstDaily).map(p => [toT(p[0]), p[1], 1]).concat(md.daily.map(p => [toT(p[0]), p[1], 0]));
     state.series[m] = { t: pts.map(p => p[0]), v: pts.map(p => p[1]), mo: pts.map(p => p[2]), firstDaily: toT(firstDaily) };
   }
+  state.fxRows = state.data.fx?.cadPerUsd || [];
+  if (!state.fxLive && state.fxRows.length) state.fxLive = state.fxRows[state.fxRows.length - 1][1];
   if (!state.series.silver) $('metalSeg').hidden = true;
 }
 const LIVE_MS = 45000;
 const liveCtl = { busy: false, timer: 0, freshTimer: 0, fail: 0, pollMs: LIVE_MS, lastSource: '', fetches: 0 };
-async function fetchJson(url) {
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
+async function fetchJson(url, ms = 10000) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  } finally { clearTimeout(to); }
+}
+async function softJson(url, ms) {
+  try { return await fetchJson(url, ms); } catch { return null; }
+}
+async function fetchUsdCadFx() {
+  const spot = await softJson('https://api.coinbase.com/v2/prices/USD-CAD/spot');
+  const s = parseFloat(spot?.data?.amount);
+  if (s > 0) return { cadPerUsd: s, source: 'coinbase' };
+  const cb = await softJson('https://api.coinbase.com/v2/exchange-rates?currency=USD');
+  const r = parseFloat(cb?.data?.rates?.CAD);
+  if (r > 0) return { cadPerUsd: r, source: 'coinbase-rates' };
+  const boc = await softJson('https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1');
+  const v = parseFloat((boc?.observations?.[0]?.FXUSDCAD || {}).v);
+  if (v > 0) return { cadPerUsd: v, source: 'bankofcanada' };
+  if (state.fxLive > 0) return { cadPerUsd: state.fxLive, source: 'cached' };
+  if (state.fxRows?.length) return { cadPerUsd: state.fxRows[state.fxRows.length - 1][1], source: 'history' };
+  throw new Error('fx');
+}
+function packQuote(gu, su, gc, sc, cadPerUsd, at, usdSrc, fxSrc) {
+  const fxOk = cadPerUsd > 0;
+  const cad = (usd, native) => ({ price: native > 0 ? native : (fxOk ? usd * cadPerUsd : null), updatedAt: at });
+  return {
+    gold: { usd: { price: gu, updatedAt: at }, cad: cad(gu, gc) },
+    silver: { usd: { price: su, updatedAt: at }, cad: cad(su, sc) },
+    fx: fxOk ? { cadPerUsd, updatedAt: at, source: fxSrc } : null,
+    source: usdSrc
+  };
 }
 async function fetchFromCoinbase() {
-  const [g, s] = await Promise.all([
+  const [gUsd, sUsd, gCad, sCad, fx] = await Promise.all([
     fetchJson('https://api.coinbase.com/v2/prices/XAU-USD/spot'),
-    fetchJson('https://api.coinbase.com/v2/prices/XAG-USD/spot')
+    fetchJson('https://api.coinbase.com/v2/prices/XAG-USD/spot'),
+    softJson('https://api.coinbase.com/v2/prices/XAU-CAD/spot'),
+    softJson('https://api.coinbase.com/v2/prices/XAG-CAD/spot'),
+    softJson('https://api.coinbase.com/v2/prices/USD-CAD/spot')
   ]);
-  const gp = parseFloat(g?.data?.amount), sp = parseFloat(s?.data?.amount);
-  if (!(gp > 0 && sp > 0)) throw new Error('coinbase');
+  const gu = parseFloat(gUsd?.data?.amount), su = parseFloat(sUsd?.data?.amount);
+  const gc = parseFloat(gCad?.data?.amount), sc = parseFloat(sCad?.data?.amount);
+  const cadPerUsd = parseFloat(fx?.data?.amount);
+  if (!(gu > 0 && su > 0)) throw new Error('coinbase');
   const at = new Date().toISOString();
-  return { gold: { price: gp, updatedAt: at }, silver: { price: sp, updatedAt: at }, source: 'coinbase' };
+  return packQuote(gu, su, gc, sc, cadPerUsd, at, 'coinbase', 'coinbase');
 }
 async function fetchFromGoldApi() {
-  const [g, s] = await Promise.all(['XAU', 'XAG'].map(sym => fetchJson('https://api.gold-api.com/price/' + sym)));
+  const [g, s, fx] = await Promise.all([
+    fetchJson('https://api.gold-api.com/price/XAU'),
+    fetchJson('https://api.gold-api.com/price/XAG'),
+    fetchUsdCadFx()
+  ]);
   if (!(g?.price > 0 && s?.price > 0)) throw new Error('gold-api');
-  return { gold: { price: g.price, updatedAt: g.updatedAt }, silver: { price: s.price, updatedAt: s.updatedAt }, source: 'gold-api' };
+  const atG = g.updatedAt || new Date().toISOString(), atS = s.updatedAt || atG;
+  return {
+    gold: { usd: { price: g.price, updatedAt: atG }, cad: { price: g.price * fx.cadPerUsd, updatedAt: atG } },
+    silver: { usd: { price: s.price, updatedAt: atS }, cad: { price: s.price * fx.cadPerUsd, updatedAt: atS } },
+    fx: { cadPerUsd: fx.cadPerUsd, updatedAt: new Date().toISOString(), source: fx.source },
+    source: 'gold-api'
+  };
 }
 function cents(v) { return v == null || isNaN(v) ? null : Math.round(Number(v) * 100); }
 function pulsePrices() {
@@ -104,6 +209,15 @@ function scheduleLive() {
   const delay = liveCtl.fail ? Math.min(liveCtl.pollMs * 2 ** liveCtl.fail, 5 * 60 * 1000) : liveCtl.pollMs;
   liveCtl.timer = setTimeout(() => fetchLive(), delay);
 }
+function livePriceCents(live, m, cur) {
+  if (!live || !live[m]) return null;
+  const blk = live[m];
+  if (blk.usd) {
+    if (cur === 'CAD' && blk.cad?.price > 0) return cents(blk.cad.price);
+    return cents(blk.usd.price);
+  }
+  return cents(blk.price);
+}
 async function fetchLive() {
   if (liveCtl.busy) return;
   if (document.visibilityState !== 'visible') return;
@@ -114,13 +228,15 @@ async function fetchLive() {
     let quote;
     try { quote = await fetchFromCoinbase(); }
     catch (e) { quote = await fetchFromGoldApi(); }
-    state.live = { gold: quote.gold, silver: quote.silver, fetchedAt: new Date().toISOString(), source: quote.source };
+    state.live = { gold: quote.gold, silver: quote.silver, fx: quote.fx, fetchedAt: new Date().toISOString(), source: quote.source };
+    if (quote.fx?.cadPerUsd > 0) state.fxLive = quote.fx.cadPerUsd;
     liveCtl.lastSource = quote.source;
     localStorage.setItem('live', JSON.stringify(state.live));
     state.offline = false;
     liveCtl.fail = 0;
-    const m = state.metal;
-    const changed = cents(prev?.[m]?.price) != null && cents(state.live[m].price) != null && cents(prev[m].price) !== cents(state.live[m].price);
+    const changed = livePriceCents(prev, state.metal, currency()) != null &&
+      livePriceCents(state.live, state.metal, currency()) != null &&
+      livePriceCents(prev, state.metal, currency()) !== livePriceCents(state.live, state.metal, currency());
     render();
     if (changed) pulsePrices();
   } catch (e) {
@@ -145,17 +261,51 @@ function startFreshClock() {
   liveCtl.freshTimer = setInterval(paintFresh, 1000);
 }
 function stopFreshClock() { clearInterval(liveCtl.freshTimer); liveCtl.freshTimer = 0; }
-function spotOf(m) {
-  const l = state.live?.[m], d = state.data?.metals?.[m]?.spot;
+function normalizeLive(live) {
+  if (!live || !live.gold) return live || {};
+  if (live.gold.usd) return live;
+  if (live.gold.price != null) {
+    return {
+      gold: { usd: { price: live.gold.price, updatedAt: live.gold.updatedAt } },
+      silver: live.silver?.price != null ? { usd: { price: live.silver.price, updatedAt: live.silver.updatedAt } } : (live.silver || {})
+    };
+  }
+  return live;
+}
+function spotUsd(m) {
+  const live = normalizeLive(state.live);
+  const l = live?.[m]?.usd;
+  const d = state.data?.metals?.[m]?.spot;
   if (l && d) return new Date(l.updatedAt) >= new Date(d.updatedAt) ? l : d;
   return l || d || null;
 }
-function refCloseOf(m) { return state.data?.metals?.[m]?.refClose || null; }
-function priceAt(m, t) { // last price on or before t
+function spotOf(m, cur) {
+  cur = cur || currency();
+  const usdQ = spotUsd(m);
+  if (cur !== 'CAD') return usdQ ? { ...usdQ, currency: 'USD' } : null;
+  const cad = normalizeLive(state.live)?.[m]?.cad;
+  if (cad?.price > 0 && (!usdQ || new Date(cad.updatedAt) >= new Date(usdQ.updatedAt) - 2000))
+    return { price: cad.price, updatedAt: cad.updatedAt, currency: 'CAD' };
+  if (!usdQ) return cad?.price > 0 ? { ...cad, currency: 'CAD' } : null;
+  const fx = fxRate();
+  if (!(fx > 0)) return { ...usdQ, currency: 'CAD', approximate: true };
+  return { price: usdQ.price * fx, updatedAt: usdQ.updatedAt, currency: 'CAD', fromUsd: true };
+}
+function refCloseOf(m) {
+  const rc = state.data?.metals?.[m]?.refClose; if (!rc) return null;
+  if (currency() !== 'CAD') return rc;
+  const fx = fxAt(toT(rc.date));
+  return { ...rc, price: fx > 0 ? rc.price * fx : rc.price, currency: 'CAD' };
+}
+function priceAt(m, t) { // last USD price on or before t
   const s = state.series[m]; if (!s) return null;
   let lo = 0, hi = s.t.length - 1, ans = 0;
   while (lo <= hi) { const mid = (lo + hi) >> 1; if (s.t[mid] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
   return { t: s.t[ans], v: s.v[ans], monthly: !!s.mo[ans] };
+}
+function priceAtDisplay(m, t) {
+  const p = priceAt(m, t); if (!p) return null;
+  return { ...p, v: toCur(p.v, p.t) };
 }
 function rangeStart(r) {
   const now = new Date(); const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -169,18 +319,31 @@ function rangeSlice(m, r) {
   let i = s.t.findIndex(t => t >= t0); if (i < 0) i = 0;
   // include the point just before the window so the line starts at the edge
   if (i > 0 && s.t[i] > t0 && r !== 'MAX') i--;
-  return { t: s.t.slice(i), v: s.v.slice(i), mo: s.mo.slice(i) };
+  const t = s.t.slice(i);
+  return { t, v: s.v.slice(i).map((val, k) => toCur(val, t[k])), mo: s.mo.slice(i) };
 }
 
 /* ---------- render ---------- */
+function setCurrency(c) {
+  if (c !== 'USD' && c !== 'CAD') return;
+  if (state.currency === c) {
+    document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === c));
+    return;
+  }
+  state.currency = c;
+  localStorage.setItem('currency', c);
+  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === c));
+  render();
+}
 function render() {
   if (!state.data) return;
   const m = state.metal, sp = spotOf(m), rc = refCloseOf(m);
   document.querySelectorAll('#metalSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.metal === m));
+  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === currency()));
   $('metalName').textContent = m === 'gold' ? 'Gold' : 'Silver';
   const p = sp?.price;
-  $('priceOz').textContent = usd(p);
-  $('priceG').textContent = usd(p / G);
+  $('priceOz').textContent = money(p);
+  $('priceG').textContent = money(p / G);
   const chg = $('chgDay');
   if (p && rc) {
     const d = p - rc.price;
@@ -188,7 +351,9 @@ function render() {
     chg.innerHTML = `${signed(d)} (${pct(d / rc.price * 100)}) <span class="muted">vs prior close</span> <sup class="cite" data-cite="3">3</sup>`;
   } else { chg.textContent = ''; chg.className = 'chg'; }
   paintFresh();
-  $('statusLine').textContent = state.offline ? 'Offline · last data ' + fmtTime(state.data.generatedAt) : 'USD · per troy oz & gram';
+  const tag = currency() === 'CAD' ? 'CAD' : 'USD';
+  $('statusLine').textContent = state.offline ? 'Offline · last data ' + fmtTime(state.data.generatedAt) : tag + ' · per troy oz & gram';
+  if ($('priceCcy')) $('priceCcy').textContent = 'Prices in ' + tag;
   $('dataStamp').textContent = 'History file refreshed ' + fmtTime(state.data.generatedAt) + '.';
   document.querySelectorAll('#ranges button').forEach(b => b.classList.toggle('on', b.dataset.r === state.range));
   $('logScale').checked = state.log;
@@ -204,6 +369,7 @@ function drawChart() {
   const accent = css('--accent'), muted = css('--muted'), line = css('--line');
   const w = el.clientWidth || 360, h = el.clientHeight || 240;
   const yearsSpan = (sl.t[sl.t.length - 1] - sl.t[0]) / 31557600;
+  const pre = currency() === 'CAD' ? 'C$' : '$';
   const opts = {
     width: w, height: h, padding: [8, 4, 0, 0],
     cursor: { y: false, points: { size: 9, fill: accent, stroke: css('--card'), width: 2 }, drag: { x: false, y: false } },
@@ -212,8 +378,8 @@ function drawChart() {
     axes: [
       { stroke: muted, grid: { show: false }, ticks: { show: false }, size: 26, font: '11px -apple-system,system-ui,sans-serif', space: 56,
         values: yearsSpan > 3 ? (u, vals) => vals.map(v => new Date(v * 1000).getUTCFullYear()) : (u, vals) => vals.map(v => new Date(v * 1000).toLocaleDateString('en-US', { month: 'short', ...(yearsSpan > 0.6 ? { year: '2-digit' } : { day: 'numeric' }), timeZone: 'UTC' })) },
-      { stroke: muted, side: 1, size: 52, grid: { stroke: line, width: 1 }, ticks: { show: false }, font: '11px -apple-system,system-ui,sans-serif',
-        values: (u, vals) => vals.map(v => v >= 1000 ? '$' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(v >= 10 ? 1 : 2))) }
+      { stroke: muted, side: 1, size: 58, grid: { stroke: line, width: 1 }, ticks: { show: false }, font: '11px -apple-system,system-ui,sans-serif',
+        values: (u, vals) => vals.map(v => v >= 1000 ? pre + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : pre + (v >= 100 ? v.toFixed(0) : v.toFixed(v >= 10 ? 1 : 2))) }
     ],
     series: [{}, { stroke: accent, width: 2, points: { show: false },
       fill: (u) => { const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height); g.addColorStop(0, accent + '55'); g.addColorStop(1, accent + '00'); return g; } }],
@@ -235,8 +401,15 @@ function drawChart() {
   const cites = [];
   if (hasMonthly) cites.push(m === 'gold' && sl.t[0] < toT('1960-01-01') ? '1,2' : '1');
   if (hasDaily) cites.push('3');
-  $('chartNote').innerHTML = (hasMonthly && hasDaily ? 'Monthly avg before 2000, daily after' : hasMonthly ? 'Monthly averages' : 'Daily closes (COMEX futures)') +
-    ' ' + cites.join(',').split(',').map(c => `<sup class="cite" data-cite="${c}">${c}</sup>`).join('');
+  let note = (hasMonthly && hasDaily ? 'Monthly avg before 2000, daily after' : hasMonthly ? 'Monthly averages' : 'Daily closes (COMEX futures)');
+  if (currency() === 'CAD') {
+    cites.push('6');
+    const start = state.fxRows[0]?.[0] || '1960';
+    note += `. Shown in C$ using official CAD per USD rates (annual ${start.slice(0, 4)}–2016, daily from 2017`;
+    if (sl.t[0] < toT(start)) note += `; earlier points use the ${start.slice(0, 4)} rate`;
+    note += ')';
+  }
+  $('chartNote').innerHTML = note + ' ' + cites.join(',').split(',').map(c => `<sup class="cite" data-cite="${c}">${c}</sup>`).join('');
 }
 function showScrub(idx) {
   const sl = state.slice; if (!sl) return;
@@ -244,13 +417,13 @@ function showScrub(idx) {
   if (live) {
     const sp = spotOf(state.metal)?.price ?? sl.v[sl.v.length - 1];
     $('scrubDate').textContent = 'Price history · ' + (state.range === 'MAX' ? 'all data' : state.range);
-    $('scrubPrice').textContent = usd(sp) + ' /oz';
-    $('scrubGram').textContent = usd(sp / G) + ' per gram · today';
+    $('scrubPrice').textContent = money(sp) + ' /oz';
+    $('scrubGram').textContent = money(sp / G) + ' per gram · today';
   } else {
     const v = sl.v[idx], mo = !!sl.mo[idx];
     $('scrubDate').textContent = fmtDate(sl.t[idx], mo) + (mo ? ' · monthly avg' : ' · close');
-    $('scrubPrice').textContent = usd(v) + ' /oz';
-    $('scrubGram').textContent = usd(v / G) + ' per gram';
+    $('scrubPrice').textContent = money(v) + ' /oz';
+    $('scrubGram').textContent = money(v / G) + ' per gram';
   }
 }
 function attachTouch(u) {
@@ -284,37 +457,43 @@ function renderHoldings() {
     const sp = spotOf(h.metal)?.price, rc = refCloseOf(h.metal), oz = pureOz(h);
     const v = sp ? oz * sp : null; if (v != null) value += v;
     if (sp && rc) day += oz * (sp - rc.price); else dayOk = false;
-    const start = state.series[h.metal] ? (state.range === 'MAX' ? { v: state.series[h.metal].v[0] } : priceAt(h.metal, t0)) : null;
-    if (sp && start) rng += oz * (sp - start.v); else rngOk = false;
+    const start = state.series[h.metal] ? (state.range === 'MAX' ? { t: state.series[h.metal].t[0], v: state.series[h.metal].v[0] } : priceAt(h.metal, t0)) : null;
+    if (sp && start) rng += oz * (sp - toCur(start.v, start.t)); else rngOk = false;
     const pl = PURITY[h.metal].find(p => p[1] === h.purity)?.[0] || h.purity;
     return `<li><div><div class="t">${h.amount} ${h.unit === 'g' ? 'g' : 'oz'} ${h.metal}</div><div class="s">${pl}${h.note ? ' · ' + esc(h.note) : ''} · ${oz.toFixed(3)} oz pure</div></div>
-      <div class="r"><div class="t">${usd(v)}</div></div><button class="x" data-del="${i}" aria-label="Remove">×</button></li>`;
+      <div class="r"><div class="t">${money(v)}</div></div><button class="x" data-del="${i}" aria-label="Remove">×</button></li>`;
   }).join('');
   const cls = x => x >= 0 ? 'up' : 'down';
-  tot.innerHTML = `<div class="tot"><div class="k">Value now</div><div class="v">${usd(value, 0)}</div></div>
+  tot.innerHTML = `<div class="tot"><div class="k">Value now</div><div class="v">${money(value, 0)}</div></div>
     <div class="tot"><div class="k">Today</div><div class="v ${dayOk ? cls(day) : ''}">${dayOk ? signed(day, 0) : '—'}</div></div>
     <div class="tot"><div class="k">${state.range === 'MAX' ? 'All data' : state.range} change</div><div class="v ${rngOk ? cls(rng) : ''}">${rngOk ? signed(rng, 0) : '—'}</div></div>`;
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------- AI chat ---------- */
+const aiCache = new Map();
+let lastAi = null;
 function aiCfg() { const c = JSON.parse(localStorage.getItem('ai') || '{}'); return { endpoint: c.endpoint || DEFAULT_AI.endpoint, model: c.model || DEFAULT_AI.model }; }
+function cacheKey(q) { return currency() + '|' + q.trim().toLowerCase().replace(/\s+/g, ' '); }
 function contextText() {
-  const lines = [`Today: ${new Date().toDateString()}. All prices USD per troy ounce (1 oz = 31.1035 g).`];
+  const tag = currency();
+  const lines = [`Today: ${new Date().toDateString()}. Prices below are ${tag} per troy ounce (1 oz = 31.1035 g). Use ${tag === 'CAD' ? 'C$' : '$'} in any numbers you give.`];
   for (const m of ['gold', 'silver']) {
     const sp = spotOf(m), rc = refCloseOf(m), s = state.series[m]; if (!sp || !s) continue;
-    let l = `${m.toUpperCase()}: spot ${usd(sp.price)} (${usd(sp.price / G)}/g) as of ${sp.updatedAt}`;
-    if (rc) l += `; prior close ≈ ${usd(rc.price)} (${rc.date}), change ${pct((sp.price - rc.price) / rc.price * 100)}`;
+    let l = `${m.toUpperCase()}: spot ${money(sp.price)} (${money(sp.price / G)}/g) as of ${sp.updatedAt}`;
+    if (rc) l += `; prior close ≈ ${money(rc.price)} (${rc.date}), change ${pct((sp.price - rc.price) / rc.price * 100)}`;
     const now = Date.now() / 1000, hist = [];
-    for (const y of [1, 5, 10, 20, 30, 50]) { const p = priceAt(m, now - y * 31557600); if (p) hist.push(`${y}y ago (${fmtDate(p.t, p.monthly)}): ${usd(p.v)}`); }
+    for (const y of [1, 5, 10, 20, 30, 50]) { const p = priceAtDisplay(m, now - y * 31557600); if (p) hist.push(`${y}y ago (${fmtDate(p.t, p.monthly)}): ${money(p.v)}`); }
     let hiI = 0; s.v.forEach((v, i) => { if (v > s.v[hiI]) hiI = i; });
-    l += `. History: ${hist.join('; ')}. Highest close in data: ${usd(s.v[hiI])} on ${fmtDate(s.t[hiI], !!s.mo[hiI])}. Earliest data: ${fmtDate(s.t[0], true)} at ${usd(s.v[0])}.`;
+    l += `. History: ${hist.join('; ')}. Highest close in data: ${money(toCur(s.v[hiI], s.t[hiI]))} on ${fmtDate(s.t[hiI], !!s.mo[hiI])}. Earliest data: ${fmtDate(s.t[0], true)} at ${money(toCur(s.v[0], s.t[0]))}.`;
     lines.push(l);
   }
   if (state.holdings.length) {
-    lines.push('USER HOLDINGS: ' + state.holdings.map(h => { const sp = spotOf(h.metal)?.price; const oz = pureOz(h); return `${h.amount} ${h.unit} ${h.metal} at purity ${h.purity} = ${oz.toFixed(4)} oz pure ≈ ${usd(sp * oz)}`; }).join('; '));
+    lines.push('USER HOLDINGS: ' + state.holdings.map(h => { const sp = spotOf(h.metal)?.price; const oz = pureOz(h); return `${h.amount} ${h.unit} ${h.metal} at purity ${h.purity} = ${oz.toFixed(4)} oz pure ≈ ${money(sp * oz)}`; }).join('; '));
   } else lines.push('USER HOLDINGS: none entered.');
-  lines.push('Data notes: monthly averages from World Bank before Aug 2000, daily COMEX futures closes after; live spot from gold-api.com.');
+  const fx = fxRate();
+  if (fx) lines.push(`USD/CAD rate: ${fx.toFixed(6)} Canadian dollars per 1 US dollar.`);
+  lines.push('Data notes: monthly averages from World Bank before Aug 2000, daily COMEX futures closes after; live spot from Coinbase (USD and CAD), with gold-api.com as a fallback. Historical CAD uses World Bank annual official rates through 2016 and Bank of Canada daily rates after that.');
   return lines.join('\n');
 }
 function md(s) {
@@ -329,28 +508,170 @@ function md(s) {
   return out.join('').replace(/(<br>)+$/, '');
 }
 function addMsg(role, html, cls) { const d = document.createElement('div'); d.className = 'msg ' + role + (cls ? ' ' + cls : ''); d.innerHTML = html; $('chat').appendChild(d); $('chat').scrollTop = 1e9; return d; }
-async function ask(q) {
+function localAnswer(q) {
+  const t = q.toLowerCase(), spG = spotOf('gold'), spS = spotOf('silver');
+  const priceLine = () => {
+    const bits = [];
+    if (spG) bits.push(`Gold is ${money(spG.price)} per troy ounce (${money(spG.price / G)} per gram)` + (spG.updatedAt ? `, as of ${fmtTime(spG.updatedAt)}` : ''));
+    if (spS) bits.push(`silver is ${money(spS.price)} per ounce (${money(spS.price / G)} per gram)`);
+    const fx = fxRate();
+    const src = state.live?.source || liveCtl.lastSource || 'the app';
+    let s = bits.join(', and ') + '.';
+    if (currency() === 'CAD' && fx) s += ` That’s based on a USD/CAD rate of ${fx.toFixed(4)} from ${state.live?.fx?.source || 'the exchange-rate feed'}.`;
+    s += ` Live prices are from ${src}. This is not financial advice.`;
+    return s;
+  };
+  if (/holding|what.*(worth|value)|how much.*(i (have|own)|my (gold|silver|holding))/.test(t)) {
+    if (!state.holdings.length) return 'You haven’t added any holdings yet. Open the Prices tab and tap Add to enter what you own, and I’ll value it at the current ' + currency() + ' spot. ' + priceLine();
+    let value = 0;
+    const parts = state.holdings.map(h => {
+      const sp = spotOf(h.metal)?.price, oz = pureOz(h), v = sp ? oz * sp : 0;
+      value += v;
+      return `${h.amount} ${h.unit === 'g' ? 'g' : 'oz'} ${h.metal} (${oz.toFixed(3)} oz pure) ≈ ${money(v)}`;
+    });
+    return `Your holdings are worth about ${money(value)} at the current ${currency()} spot: ${parts.join('; ')}. ${priceLine()}`;
+  }
+  if (/50 year|20 year|10 year|5 year|30 year|1 year|how has gold|over the (last|past)|histor|long[- ]term/.test(t)) {
+    if (!spG || !state.series.gold) return null;
+    const now = Date.now() / 1000, bits = [`Gold is ${money(spG.price)} per ounce today`];
+    for (const y of [1, 5, 10, 20, 30, 50]) {
+      const p = priceAtDisplay('gold', now - y * 31557600);
+      if (p) bits.push(`${y} year${y > 1 ? 's' : ''} ago it was about ${money(p.v)} (${fmtDate(p.t, p.monthly)})`);
+    }
+    const s = state.series.gold; let hiI = 0; s.v.forEach((v, i) => { if (v > s.v[hiI]) hiI = i; });
+    bits.push(`the highest close in this data is ${money(toCur(s.v[hiI], s.t[hiI]))} on ${fmtDate(s.t[hiI], !!s.mo[hiI])}`);
+    if (currency() === 'CAD') bits.push('older CAD figures use official annual exchange rates through 2016 and daily Bank of Canada rates after that; years before 1960 use the 1960 rate');
+    return bits.join('; ') + '. These are historical prices, not a forecast. This is not financial advice.';
+  }
+  if (/why.*(move|up|down|today|rally|drop)|news|what happened/.test(t)) {
+    let s = 'I don’t have today’s news feed, so I can’t say exactly why the price moved. In general, gold often reacts to the U.S. dollar, interest-rate expectations, inflation data, and safe-haven demand.';
+    if (spG && refCloseOf('gold')) {
+      const rc = refCloseOf('gold'), d = spG.price - rc.price;
+      s += ` Versus the prior close of ${money(rc.price)} (${rc.date}), gold is ${signed(d)} (${pct(d / rc.price * 100)}) at ${money(spG.price)} per ounce.`;
+    } else s += ' ' + priceLine();
+    return s + ' This is not financial advice.';
+  }
+  if (/\b(spot|price|how much|current|worth per|ounce|gram)\b/.test(t) && /gold|silver|metal/.test(t)) return priceLine();
+  if (/what.*(troy|ounce)|how many gram|31\.103|pennyweight|\bdwt\b/.test(t)) {
+    const g = spG ? ` At today’s gold spot, that’s ${money(spG.price)} per ounce or ${money(spG.price / G)} per gram.` : '';
+    return 'A troy ounce is 31.1035 grams (and 20 pennyweight / dwt). It’s the standard unit for gold and silver prices, and it’s a bit heavier than a regular avoirdupois ounce (28.35 g).' + g;
+  }
+  return null;
+}
+function parseAiReply(j, text) {
+  if (text && typeof text === 'string') {
+    const trim = text.trim();
+    if (trim && !trim.startsWith('{') && !trim.startsWith('[')) return trim;
+    try { j = JSON.parse(trim); } catch { if (trim) return trim; }
+  }
+  return (j?.choices?.[0]?.message?.content || j?.content || j?.reply || j?.text || '').trim();
+}
+function aiProviders() {
+  const cfg = aiCfg();
+  const list = [];
+  if (cfg.endpoint && cfg.endpoint !== DEFAULT_AI.endpoint) list.push({ name: 'custom', kind: 'post', url: cfg.endpoint, model: cfg.model });
+  if (WORKER_URL) list.push({ name: 'worker', kind: 'post', url: WORKER_URL, model: cfg.model || 'openai' });
+  list.push({ name: 'pollinations-post', kind: 'post', url: 'https://text.pollinations.ai/openai', model: 'openai' });
+  list.push({ name: 'pollinations-post-fast', kind: 'post', url: 'https://text.pollinations.ai/openai', model: 'openai-fast' });
+  list.push({ name: 'pollinations-get-openai', kind: 'get', model: 'openai' });
+  list.push({ name: 'pollinations-get-fast', kind: 'get', model: 'openai-fast' });
+  list.push({ name: 'pollinations-get', kind: 'get' });
+  return list;
+}
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctrl.signal, cache: 'no-store' }); }
+  finally { clearTimeout(to); }
+}
+async function callProvider(p, sys, q, history, ms) {
+  ms = ms || AI_TIMEOUT;
+  if (p.kind === 'post') {
+    const r = await fetchWithTimeout(p.url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: p.model || 'openai', messages: [{ role: 'system', content: sys }, ...history, { role: 'user', content: q }], private: true, referrer: 'gold-tracker-pwa' })
+    }, ms);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const ct = r.headers.get('content-type') || '';
+    if (ct.includes('json')) {
+      const a = parseAiReply(await r.json());
+      if (!a) throw new Error('empty');
+      return a;
+    }
+    const a = parseAiReply(null, await r.text());
+    if (!a) throw new Error('empty');
+    return a;
+  }
+  const prompt = sys + '\n\nUser: ' + q;
+  const url = 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + (p.model ? '?model=' + encodeURIComponent(p.model) : '');
+  const r = await fetchWithTimeout(url, { method: 'GET' }, ms);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const a = parseAiReply(null, await r.text());
+  if (!a) throw new Error('empty');
+  return a;
+}
+async function askWithChain(sys, q, history) {
+  const opts = state.askOpts || {};
+  if (opts.failAll) throw new Error('forced fail');
+  const deadline = performance.now() + (opts.budgetMs || 30000);
+  let lastErr;
+  const list = aiProviders();
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const tries = (p.kind === 'post' && i < 3) ? 2 : 1;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      const remain = deadline - performance.now();
+      if (remain < 1500) throw lastErr || new Error('budget');
+      const t0 = performance.now();
+      try {
+        const a = await callProvider(p, sys, q, history, Math.min(AI_TIMEOUT, remain));
+        lastAi = { provider: p.name, ms: Math.round(performance.now() - t0), source: 'ai', attempt: attempt + 1 };
+        return a;
+      } catch (e) {
+        lastErr = e;
+        lastAi = { provider: p.name, ms: Math.round(performance.now() - t0), source: 'error', error: e.name === 'AbortError' ? 'timeout' : String(e.message || e), attempt: attempt + 1 };
+        if (attempt === 0 && tries > 1) await new Promise(r => setTimeout(r, 400));
+      }
+    }
+  }
+  throw lastErr || new Error('all providers failed');
+}
+async function ask(q, opts = {}) {
   if (!q.trim()) return;
-  addMsg('me', esc(q));
+  if (!opts.silentUser) addMsg('me', esc(q));
+  const key = cacheKey(q);
+  const hit = !opts.skipCache && aiCache.get(key);
+  if (hit && Date.now() - hit.at < AI_CACHE_MS) {
+    lastAi = { provider: hit.provider, ms: 0, source: 'cache' };
+    addMsg('bot', md(hit.text));
+    state.chat.push({ role: 'user', content: q }, { role: 'assistant', content: hit.text });
+    return hit.text;
+  }
   state.chat.push({ role: 'user', content: q });
   const pending = addMsg('bot', 'Thinking…', 'typing');
-  const cfg = aiCfg();
   const sys = 'You are a friendly, concise assistant inside a personal gold & silver price app. Answer in plain language for a non-expert, in a few short sentences or bullets. Use the live data below for any numbers and say when something is outside it. You cannot browse the web, so for questions about why prices moved today, give general well-known drivers and say you lack today\'s news. Do not give personalized financial advice; you may explain general considerations. Never invent prices.\n\nLIVE APP DATA:\n' + contextText();
-  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 60000);
   try {
-    const r = await fetch(cfg.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-      body: JSON.stringify({ model: cfg.model, messages: [{ role: 'system', content: sys }, ...state.chat.slice(-8)], private: true, referrer: 'gold-tracker-pwa' }) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    const a = j.choices?.[0]?.message?.content || j.content || j.reply;
-    if (!a) throw new Error('empty reply');
+    const a = await askWithChain(sys, q, state.chat.slice(-8, -1));
     state.chat.push({ role: 'assistant', content: a });
+    aiCache.set(key, { at: Date.now(), text: a, provider: lastAi?.provider });
     pending.className = 'msg bot'; pending.innerHTML = md(a);
+    return a;
   } catch (e) {
+    const local = localAnswer(q);
+    if (local) {
+      lastAi = { ...(lastAi || {}), source: 'local' };
+      state.chat.push({ role: 'assistant', content: local });
+      aiCache.set(key, { at: Date.now(), text: local, provider: 'local' });
+      pending.className = 'msg bot'; pending.innerHTML = md(local) + '<div class="fine">Answered from the app’s own price data because the AI service was busy.</div>';
+      return local;
+    }
     state.chat.pop();
+    lastAi = { ...(lastAi || {}), source: 'fail', error: e.name === 'AbortError' ? 'timeout' : String(e.message || e) };
     pending.className = 'msg bot err';
-    pending.textContent = navigator.onLine ? 'The AI service didn’t answer (' + (e.name === 'AbortError' ? 'timed out' : e.message) + '). Please try again in a moment.' : 'You’re offline. The AI needs an internet connection.';
-  } finally { clearTimeout(to); $('chat').scrollTop = 1e9; }
+    const why = !navigator.onLine ? 'You’re offline. The AI needs an internet connection.' : 'AI is busy, try again.';
+    pending.dataset.q = q;
+    pending.innerHTML = esc(why) + ' <button type="button" class="ghost small retry-ai">Try again</button>';
+  } finally { $('chat').scrollTop = 1e9; }
 }
 
 /* ---------- events ---------- */
@@ -364,6 +685,8 @@ function setView(v) {
 function bind() {
   $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
   $('metalSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.metal = b.dataset.metal; localStorage.setItem('metal', state.metal); render(); });
+  $('fxSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.fx) setCurrency(b.dataset.fx); });
+  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === currency()));
   $('ranges').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.range = b.dataset.r; localStorage.setItem('range', state.range); render(); });
   $('logScale').addEventListener('change', e => { state.log = e.target.checked; localStorage.setItem('log', state.log ? '1' : '0'); drawChart(); });
   $('addToggle').addEventListener('click', () => { $('addForm').hidden = !$('addForm').hidden; $('hMetal').value = state.metal; fillPurity(); });
@@ -379,6 +702,7 @@ function bind() {
   $('holdList').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; state.holdings.splice(+b.dataset.del, 1); localStorage.setItem('holdings', JSON.stringify(state.holdings)); renderHoldings(); });
   $('chatForm').addEventListener('submit', e => { e.preventDefault(); const q = $('chatInput').value; $('chatInput').value = ''; ask(q); });
   $('aiChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
+  $('chat').addEventListener('click', e => { const b = e.target.closest('.retry-ai'); if (!b) return; const q = b.closest('.msg')?.dataset.q; if (q) ask(q, { skipCache: true, silentUser: true }); });
   $('aiSettingsBtn').addEventListener('click', () => { const c = JSON.parse(localStorage.getItem('ai') || '{}'); $('aiEndpoint').value = c.endpoint || ''; $('aiModel').value = c.model || ''; $('aiDialog').showModal(); });
   $('aiDialog').addEventListener('close', () => { if ($('aiDialog').returnValue === 'save') localStorage.setItem('ai', JSON.stringify({ endpoint: $('aiEndpoint').value.trim(), model: $('aiModel').value.trim() })); });
   document.addEventListener('click', e => { const c = e.target.closest('sup.cite'); if (!c) return; const li = $('src' + c.dataset.cite); if (!li) return; li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500); });
@@ -395,7 +719,14 @@ window.GT = {
   busy: () => liveCtl.busy,
   setPollMs: ms => { liveCtl.pollMs = Math.max(250, +ms || LIVE_MS); if (document.visibilityState === 'visible') scheduleLive(); },
   pollMs: () => liveCtl.pollMs,
-  fetchLive
+  fetchLive,
+  currency, setCurrency, money, convert, fxRate, fxAt,
+  fxSource: () => state.live?.fx?.source || state.data?.fx?.source || '',
+  ask, localAnswer,
+  lastAi: () => lastAi,
+  aiCache,
+  setAskOpts: o => { state.askOpts = o || null; },
+  WORKER_URL: () => WORKER_URL
 };
 async function init() {
   bind(); fillPurity();

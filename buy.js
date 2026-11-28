@@ -15,7 +15,18 @@ const st = {
   ticket: ls('ticket', []), mathOpen: ls('mathOpen', true), quoteProfit: ls('quoteProfit', false),
   added: ls('added', 0), open: new Set(ls('openItems', []))
 };
-const usd = v => v == null || isNaN(v) ? '—' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const cur = () => window.GT?.currency?.() || 'USD';
+const itemCur = i => i.currency || 'USD';
+function money(v, c) {
+  if (window.GT?.money) return window.GT.money(v, 2, c || cur());
+  if (v == null || isNaN(v)) return '—';
+  const n = Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return ((c || cur()) === 'CAD' ? 'C$' : '$') + n;
+}
+function toDisp(v, from) {
+  return window.GT?.convert?.(v, from || 'USD', cur()) ?? v;
+}
+const usd = v => money(v); // current display currency (preview math only)
 const num = (n, d) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
 const pctTxt = v => (Math.round(v * 10) / 10).toString().replace(/\.0$/, '') + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,15 +59,16 @@ function calc(w, unit, m, k, pay, sp) {
   const profit = Math.round((melt - payout) * 100) / 100;
   return { grams, p, pureG, pureOz, melt, payout, profit, margin: melt ? profit / melt * 100 : 0, roi: payout ? profit / payout * 100 : 0 };
 }
-function mathHtml(w, unit, m, k, pay, sp, c) {
+function mathHtml(w, unit, m, k, pay, sp, c, ccy) {
+  const $ = v => money(v, ccy);
   const conv = unit === 'g' ? '' : `${num(w, 3)} ${UNIT_LABEL[unit]} × ${unit === 'dwt' ? '1.5552' : '31.1035'} = <b>${num(c.grams, 3)} g</b><br>`;
   return conv +
     `${num(c.grams, 3)} g × ${num(c.p, 4)} (${k}) = <b>${num(c.pureG, 3)} g pure</b><br>` +
     `${num(c.pureG, 3)} g ÷ 31.1035 = <b>${num(c.pureOz, 4)} ozt pure</b><br>` +
-    `${num(c.pureOz, 4)} ozt × ${usd(sp)} spot = <b>${usd(c.melt)} melt</b><br>` +
-    `${usd(c.melt)} × ${pay}% = <b>${usd(c.payout)} payout</b><br>` +
-    `${usd(c.melt)} − ${usd(c.payout)} = <b>${usd(c.profit)} est. profit</b><br>` +
-    `<span class="muted">= ${pctTxt(c.margin)} of melt (100 − ${pay}) · ${usd(c.profit)} ÷ ${usd(c.payout)} = ${pctTxt(c.roi)} return on payout · before refining/dealer fees</span>`;
+    `${num(c.pureOz, 4)} ozt × ${$(sp)} spot = <b>${$(c.melt)} melt</b><br>` +
+    `${$(c.melt)} × ${pay}% = <b>${$(c.payout)} payout</b><br>` +
+    `${$(c.melt)} − ${$(c.payout)} = <b>${$(c.profit)} est. profit</b><br>` +
+    `<span class="muted">= ${pctTxt(c.margin)} of melt (100 − ${pay}) · ${$(c.profit)} ÷ ${$(c.payout)} = ${pctTxt(c.roi)} return on payout · before refining/dealer fees</span>`;
 }
 
 /* fast taps: act on touchend, never take focus from the weight field (keeps the keypad up) */
@@ -140,7 +152,7 @@ function update() {
 function addItem() {
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
   if (!(w > 0 && sp)) { focusWeight(); return; }
-  const item = { id: Date.now(), metal: m, w, unit: st.unit, karat: k, pay: st.pay, spot: sp, spotAt: window.GT?.spotOf(m)?.updatedAt || new Date().toISOString(), at: new Date().toISOString(), note: '' };
+  const item = { id: Date.now(), metal: m, w, unit: st.unit, karat: k, pay: st.pay, spot: sp, currency: cur(), spotAt: window.GT?.spotOf(m)?.updatedAt || new Date().toISOString(), at: new Date().toISOString(), note: '' };
   st.ticket.push(compute(item)); saveTicket();
   st.added++; save('added', st.added); if (st.added >= 3) $('karatHint').hidden = true;
   $('weight').value = '';
@@ -157,19 +169,21 @@ const byId = id => st.ticket.find(i => i.id === id);
 function totals() {
   const t = st.ticket;
   $('ticketCount').textContent = t.length ? `· ${t.length} item${t.length > 1 ? 's' : ''}` : '';
-  const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0), profit = Math.round((melt - total) * 100) / 100;
-  $('ticketTotal').textContent = usd(total);
-  $('ticketProfit').innerHTML = t.length ? `Est. profit ${usd(profit)} · ${pctTxt(melt ? profit / melt * 100 : 0)} of melt · ${pctTxt(total ? profit / total * 100 : 0)} return` : '';
+  const total = t.reduce((a, i) => a + toDisp(i.payout, itemCur(i)), 0);
+  const melt = t.reduce((a, i) => a + toDisp(i.melt, itemCur(i)), 0);
+  const profit = Math.round((melt - total) * 100) / 100;
+  $('ticketTotal').textContent = money(total);
+  $('ticketProfit').innerHTML = t.length ? `Est. profit ${money(profit)} · ${pctTxt(melt ? profit / melt * 100 : 0)} of melt · ${pctTxt(total ? profit / total * 100 : 0)} return` : '';
   const grams = t.reduce((a, i) => a + toGrams(i.w, i.unit), 0);
   const pureG = t.reduce((a, i) => a + (i._c ? i._c.pureG : 0), 0);
   const u = st.unit, ul = UNIT_LABEL[u];
-  $('ticketMeta').innerHTML = t.length ? `${rawW(fromGrams(grams, u), u, false)} ${ul} total<br>${rawW(fromGrams(pureG, u), u, false)} ${ul} pure<br>Melt ${usd(melt)}` : '';
+  $('ticketMeta').innerHTML = t.length ? `${rawW(fromGrams(grams, u), u, false)} ${ul} total<br>${rawW(fromGrams(pureG, u), u, false)} ${ul} pure<br>Melt ${money(melt)}` : '';
   $('expandAll').hidden = !t.length;
   $('expandAll').textContent = t.length && t.every(i => st.open.has(i.id)) ? 'Collapse all' : 'Expand all';
 }
 function summaryHtml(i) {
   return `<div class="t">${labelW(i)} · ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ` <span class="note">${esc(i.note)}</span>` : ''}</div>
-    <div class="s">${i.pay}% of ${usd(i.melt)} melt · <span class="pf">profit ${usd(i.profit)}</span></div>`;
+    <div class="s">${i.pay}% of ${money(i.melt, itemCur(i))} melt · <span class="pf">profit ${money(i.profit, itemCur(i))}</span></div>`;
 }
 function detailsHtml(i) {
   const c = i._c;
@@ -177,17 +191,17 @@ function detailsHtml(i) {
     <dt>Metal</dt><dd>${i.metal === 'gold' ? 'Gold' : 'Silver'}</dd>
     <dt>Weight</dt><dd>${labelW(i)}${st.unit !== i.unit ? ` <span class="muted">(${i.w} ${UNIT_LABEL[i.unit]} as entered)</span>` : (i.unit === 'g' ? '' : ` = ${num(c.grams, 3)} g`)}</dd>
     <dt>Purity</dt><dd>${i.karat} · ${num(c.p * 100, 2)}% · ${num(c.pureG, 3)} g / ${num(c.pureOz, 4)} ozt pure</dd>
-    <dt>Spot</dt><dd>${usd(i.spot)}/ozt · ${String(i.spotAt || '').endsWith('|manual') ? 'entered manually ' + fmtWhen(i.spotAt.split('|')[0]) : 'locked ' + fmtWhen(i.spotAt || i.at)}</dd>
+    <dt>Spot</dt><dd>${money(i.spot, itemCur(i))}/ozt · ${itemCur(i)}${String(i.spotAt || '').endsWith('|manual') ? ' · entered manually ' + fmtWhen(i.spotAt.split('|')[0]) : ' · locked ' + fmtWhen(i.spotAt || i.at)}</dd>
     <dt>Pay</dt><dd>${i.pay}%</dd>
-    <dt>Melt</dt><dd>${usd(i.melt)}</dd>
-    <dt>Payout</dt><dd><b>${usd(i.payout)}</b></dd>
-    <dt>Est. profit</dt><dd class="pf"><b>${usd(i.profit)}</b> · ${pctTxt(c.margin)} of melt · ${pctTxt(c.roi)} return</dd>
+    <dt>Melt</dt><dd>${money(i.melt, itemCur(i))}</dd>
+    <dt>Payout</dt><dd><b>${money(i.payout, itemCur(i))}</b></dd>
+    <dt>Est. profit</dt><dd class="pf"><b>${money(i.profit, itemCur(i))}</b> · ${pctTxt(c.margin)} of melt · ${pctTxt(c.roi)} return</dd>
   </dl>`;
 }
 function itemHtml(i, isNew) {
   const open = st.open.has(i.id), m = i.metal;
   return `<li class="titem${open ? ' open' : ''}${isNew ? ' new' : ''}" data-item="${i.id}">
-    <div class="trow" data-act="toggle"><div class="tsum">${summaryHtml(i)}</div><div class="r"><div class="t tpay">${usd(i.payout)}</div></div><span class="chev">›</span></div>
+    <div class="trow" data-act="toggle"><div class="tsum">${summaryHtml(i)}</div><div class="r"><div class="t tpay">${money(i.payout, itemCur(i))}</div></div><span class="chev">›</span></div>
     ${open ? `<div class="tpanel">
       <div class="tdetails">${detailsHtml(i)}</div>
       <div class="edit">
@@ -198,10 +212,10 @@ function itemHtml(i, isNew) {
         <div class="paychips small" data-f="pay"><span class="paylabel">Pay</span>${PRESETS.map(p => `<button type="button" data-v="${p}" class="${+i.pay === p ? 'on' : ''}">${p}</button>`).join('')}
           <label class="paycustom${PRESETS.includes(+i.pay) ? '' : ' on'}"><input data-f="paycustom" type="text" inputmode="decimal" placeholder="__" value="${PRESETS.includes(+i.pay) ? '' : i.pay}">%</label></div>
         ${sliderHtml()}
-        <div class="erow"><label>Locked spot ($/ozt)<input data-f="spot" type="text" inputmode="decimal" value="${i.spot}"></label>
+        <div class="erow"><label>Locked spot (${itemCur(i) === 'CAD' ? 'C$' : '$'}/ozt)<input data-f="spot" type="text" inputmode="decimal" value="${i.spot}"></label>
           <button type="button" class="ghost small" data-act="respot">Use current spot</button></div>
         <label class="full">Note<input data-f="note" type="text" maxlength="60" placeholder="e.g. chain, 14k stamp" value="${esc(i.note)}"></label>
-        <details class="math"><summary>Show math</summary><div class="math-body tmath">${mathHtml(i.w, i.unit, m, i.karat, i.pay, i.spot, i._c)}</div></details>
+        <details class="math"><summary>Show math</summary><div class="math-body tmath">${mathHtml(i.w, i.unit, m, i.karat, i.pay, i.spot, i._c, itemCur(i))}</div></details>
         <div class="actions"><button type="button" class="ghost small" data-act="dup">Duplicate</button><button type="button" class="ghost small danger" data-act="del">Remove</button><button type="button" class="ghost small" data-act="toggle">Done</button></div>
       </div></div>` : ''}
   </li>`;
@@ -225,9 +239,9 @@ function rerenderItem(li) {
 function itemChanged(li, syncPay) {
   const i = byId(+li.dataset.item); compute(i); saveTicket();
   li.querySelector('.tsum').innerHTML = summaryHtml(i);
-  li.querySelector('.tpay').textContent = usd(i.payout);
+  li.querySelector('.tpay').textContent = money(i.payout, itemCur(i));
   li.querySelector('.tdetails').innerHTML = detailsHtml(i);
-  li.querySelector('.tmath').innerHTML = mathHtml(i.w, i.unit, i.metal, i.karat, i.pay, i.spot, i._c);
+  li.querySelector('.tmath').innerHTML = mathHtml(i.w, i.unit, i.metal, i.karat, i.pay, i.spot, i._c, itemCur(i));
   if (syncPay) {
     const preset = PRESETS.includes(+i.pay);
     li.querySelectorAll('[data-f="pay"] button').forEach(b => b.classList.toggle('on', +b.dataset.v === +i.pay));
@@ -246,13 +260,13 @@ function bindTicket() {
     if (act === 'toggle') { st.open.has(id) ? st.open.delete(id) : st.open.add(id); saveOpen(); rerenderItem(li); totals(); return; }
     if (act === 'del') { if (!confirm('Remove this item?')) return; st.ticket = st.ticket.filter(x => x.id !== id); st.open.delete(id); saveOpen(); saveTicket(); renderTicket(); return; }
     if (act === 'dup') { const c = { ...i, id: Date.now(), at: new Date().toISOString() }; delete c._c; st.ticket.splice(st.ticket.indexOf(i) + 1, 0, compute(c)); saveTicket(); renderTicket(c.id); return; }
-    if (act === 'respot') { const sp = spot(i.metal); if (!sp) return; i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt || new Date().toISOString(); li.querySelector('[data-f="spot"]').value = sp; itemChanged(li); return; }
+    if (act === 'respot') { const sp = spot(i.metal); if (!sp) return; i.spot = sp; i.currency = cur(); i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt || new Date().toISOString(); const nli = rerenderItem(li); itemChanged(nli); return; }
     const b = e.target.closest('button[data-v], button[data-k]'); if (!b) return;
     const f = b.parentElement.closest('[data-f]')?.dataset.f;
     if (f === 'unit') { st.unit = b.dataset.v; save('unit', st.unit); renderHead(); update(); renderTicket(); return; }
     else if (f === 'metal' && i.metal !== b.dataset.v) {
       i.metal = b.dataset.v; i.karat = st.karat[i.metal] || KARATS[i.metal][0][0];
-      const sp = spot(i.metal); if (sp) { i.spot = sp; i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt; }
+      const sp = spot(i.metal); if (sp) { i.spot = sp; i.currency = cur(); i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt; }
       compute(i); saveTicket(); rerenderItem(li); totals();
     }
     else if (f === 'karat') { i.karat = b.dataset.k; li.querySelectorAll('[data-f="karat"] button').forEach(x => x.classList.toggle('on', x === b)); itemChanged(li); }
@@ -281,10 +295,10 @@ function bindTicket() {
 function ticketText() {
   const t = st.ticket; if (!t.length) return '';
   const P = st.quoteProfit;
-  const lines = t.map((i, n) => `${n + 1}. ${i.w} ${UNIT_LABEL[i.unit]} ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ' (' + i.note + ')' : ''} @ ${i.pay}% = ${usd(i.payout)}${P ? ` · est. profit ${usd(i.profit)}` : ''}`);
-  const total = t.reduce((a, i) => a + i.payout, 0), melt = t.reduce((a, i) => a + i.melt, 0);
-  let s = `Gold buy ticket ${new Date().toLocaleString('en-US')}\n${lines.join('\n')}\nTotal payout: ${usd(total)}`;
-  if (P) s += `\nMelt value: ${usd(melt)}\nEst. profit: ${usd(melt - total)} (${pctTxt(melt ? (melt - total) / melt * 100 : 0)} of melt, before refining/dealer fees)`;
+  const lines = t.map((i, n) => `${n + 1}. ${i.w} ${UNIT_LABEL[i.unit]} ${i.karat}${i.metal === 'silver' ? ' silver' : ''}${i.note ? ' (' + i.note + ')' : ''} @ ${i.pay}% = ${money(i.payout, itemCur(i))}${P ? ` · est. profit ${money(i.profit, itemCur(i))}` : ''}`);
+  const total = t.reduce((a, i) => a + toDisp(i.payout, itemCur(i)), 0), melt = t.reduce((a, i) => a + toDisp(i.melt, itemCur(i)), 0);
+  let s = `Gold buy ticket ${new Date().toLocaleString('en-US')} (${cur()})\n${lines.join('\n')}\nTotal payout: ${money(total)}`;
+  if (P) s += `\nMelt value: ${money(melt)}\nEst. profit: ${money(melt - total)} (${pctTxt(melt ? (melt - total) / melt * 100 : 0)} of melt, before refining/dealer fees)`;
   return s;
 }
 function focusWeight() { const w = $('weight'); if (document.activeElement !== w) w.focus({ preventScroll: true }); }
@@ -312,12 +326,18 @@ function bind() {
   });
 }
 window.Buy = {
-  init() { bind(); renderHead(); st.lastMetal = metal(); renderKarats(); renderTicket(); update(); },
-  refresh() { if (st.lastMetal !== metal()) { st.lastMetal = metal(); renderKarats(); } update(); },
+  init() { bind(); renderHead(); st.lastMetal = metal(); st.lastCur = cur(); renderKarats(); renderTicket(); update(); },
+  refresh() {
+    if (st.lastMetal !== metal()) { st.lastMetal = metal(); renderKarats(); }
+    if (st.lastCur !== cur()) { st.lastCur = cur(); renderTicket(); }
+    update();
+  },
   focus: focusWeight,
   _ticketText: ticketText,
   _toGrams: toGrams, _fromGrams: fromGrams, _dispW: dispW, _fmtDisp: fmtDisp,
-  _stored: () => st.ticket.map(({ w, unit, payout, melt }) => ({ w, unit, payout, melt })),
-  _unit: () => st.unit
+  _stored: () => st.ticket.map(({ w, unit, payout, melt, currency, spot }) => ({ w, unit, payout, melt, currency: currency || 'USD', spot })),
+  _unit: () => st.unit,
+  _cur: cur,
+  _money: money
 };
 })();
