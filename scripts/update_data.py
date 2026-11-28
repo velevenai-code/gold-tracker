@@ -131,6 +131,7 @@ def boc_and_worldbank_cad():
     return rows, src, "https://www.bankofcanada.ca/valet/docs"
 
 def fetch_fx(old):
+    # FRED first (40s timeout); fall back to World Bank annual + Bank of Canada daily.
     try:
         rows, src, url = fred_cad()
     except Exception as e:
