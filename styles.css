@@ -208,3 +208,31 @@ footer a{color:var(--accent)}
 #fxSeg button{padding:5px 11px;font-size:13px}
 .msg .retry-ai{margin-top:8px}
 .msg.typing{color:var(--muted)}
+
+.fx-wrap{position:relative}
+.fx-btn{border:0;background:var(--chip);color:var(--ink);font:inherit;font-size:13px;font-weight:650;padding:5px 11px;border-radius:999px;min-width:64px}
+.fx-btn[aria-expanded=true]{box-shadow:0 0 0 2px color-mix(in srgb,var(--teal) 40%,transparent)}
+.fx-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(280px,calc(100vw - 36px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:10px;max-height:min(70vh,420px);display:flex;flex-direction:column}
+.fx-panel[hidden]{display:none}
+.fx-panel input{margin:0 0 8px}
+#fxList{list-style:none;margin:0;padding:0;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}
+#fxList li{margin:0}
+#fxList button{width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14.5px;padding:9px 8px;border-radius:10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+#fxList button .code{font-weight:700;font-variant-numeric:tabular-nums;min-width:3.2em}
+#fxList button .name{flex:1;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fxList button .sym{color:var(--muted);font-weight:650}
+#fxList button[aria-selected=true],#fxList button:active{background:var(--chip)}
+#fxFresh{margin:8px 2px 0}
+
+.review textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 11px;width:100%;resize:vertical;min-height:72px}
+.rev-stars{display:flex;gap:8px;margin:8px 0 10px}
+.rev-stars button{border:0;background:transparent;color:var(--sand);font-size:28px;line-height:1;padding:4px 2px;width:40px;height:40px}
+.rev-stars button[aria-pressed=true]{color:var(--sand)}
+.fb-pop{position:fixed;inset:0;z-index:60;background:rgba(20,24,26,.45);display:flex;align-items:flex-end;justify-content:center;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
+.fb-pop[hidden]{display:none}
+.fb-card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;width:min(560px,100%);box-shadow:var(--shadow);max-height:85vh;overflow:auto}
+.fb-actions{justify-content:flex-start;flex-wrap:wrap}
+button.text-link{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:8px 0}
+
+label.full{display:flex;flex-direction:column;gap:6px}
+label.full span.muted{display:inline}

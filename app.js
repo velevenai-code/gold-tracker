@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.6.1', BUILD_DATE = '2026-11-28T08:50:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.7.0', BUILD_DATE = '2026-11-29T18:15:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -35,19 +35,36 @@ const state = {
   range: localStorage.getItem('range') || '1Y',
   log: localStorage.getItem('log') === '1',
   view: 'buy',
-  currency: localStorage.getItem('currency') === 'CAD' ? 'CAD' : 'USD',
+  currency: (() => { const c = String(localStorage.getItem('currency') || 'USD').toUpperCase(); return window.GTFX?.isCcy?.(c) ? c : 'USD'; })(),
   data: null, live: migrateLive(localStorage.getItem('live')),
-  fxLive: null, fxRows: [],
+  fxLive: null, fxRows: [], fxRates: null, fxRatesAt: null, fxRatesSource: null, fxStale: false,
   holdings: JSON.parse(localStorage.getItem('holdings') || '[]'),
   chat: [], plot: null, series: {},
   askOpts: null
 };
-const currency = () => state.currency === 'CAD' ? 'CAD' : 'USD';
+function preferredCurrency() {
+  const c = String(state.currency || 'USD').toUpperCase();
+  return window.GTFX?.isCcy?.(c) ? c : 'USD';
+}
+function currency() {
+  const c = preferredCurrency();
+  if (c === 'USD' || c === 'CAD') return c;
+  return rateOf(c) > 0 ? c : 'USD';
+}
 function money(v, d, cur) {
   if (v == null || isNaN(v)) return '—';
+  cur = (cur || currency()).toUpperCase();
+  const opts = { style: 'currency', currency: cur, currencyDisplay: 'symbol' };
+  if (d != null) { opts.minimumFractionDigits = d; opts.maximumFractionDigits = d; }
+  try { return new Intl.NumberFormat('en-US', opts).format(Number(v)); }
+  catch { return cur + '\u00a0' + Number(v).toLocaleString('en-US', { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 }); }
+}
+function ccyPrefix(cur) {
   cur = cur || currency();
-  const n = Number(v).toLocaleString('en-US', { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 });
-  return (cur === 'CAD' ? 'C$' : '$') + n;
+  try {
+    const p = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, currencyDisplay: 'symbol' }).formatToParts(0);
+    return (p.find(x => x.type === 'currency') || {}).value || cur;
+  } catch { return cur; }
 }
 const usd = (v, d) => money(v, d);
 const signed = (v, d) => (v >= 0 ? '+' : '−') + money(Math.abs(v), d);
@@ -55,13 +72,21 @@ const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
 const fmtDate = (t, monthly) => new Date(t * 1000).toLocaleDateString('en-US', monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
 const toT = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;
-function fxRate() {
-  if (state.fxLive > 0) return state.fxLive;
-  const rows = state.fxRows;
-  return rows?.length ? rows[rows.length - 1][1] : null;
+function rateOf(code) {
+  code = (code || 'USD').toUpperCase();
+  if (code === 'USD') return 1;
+  if (code === 'CAD' && state.fxLive > 0) return state.fxLive;
+  const r = state.fxRates && (state.fxRates[code] ?? state.fxRates[code.toLowerCase()]);
+  if (r > 0) return r;
+  if (code === 'CAD' && state.fxRows?.length) return state.fxRows[state.fxRows.length - 1][1];
+  return null;
 }
-function fxAt(t) {
-  const rows = state.fxRows, live = state.fxLive;
+function fxRate(to) { return rateOf(to || currency()); }
+function fxAt(t, cur) {
+  cur = (cur || currency()).toUpperCase();
+  if (cur === 'USD') return 1;
+  if (cur !== 'CAD') return rateOf(cur);
+  const rows = state.fxRows, live = rateOf('CAD');
   if (t == null || t <= 0) return live || (rows && rows[rows.length - 1][1]) || null;
   if (!rows || !rows.length) return live || null;
   const firstT = toT(rows[0][0]);
@@ -73,16 +98,16 @@ function fxAt(t) {
   return rows[ans][1];
 }
 function convert(amount, from, to) {
-  from = from || 'USD'; to = to || currency();
+  from = (from || 'USD').toUpperCase(); to = (to || currency()).toUpperCase();
   if (amount == null || isNaN(amount) || from === to) return amount;
-  const fx = fxRate();
-  if (!(fx > 0)) return amount;
-  return from === 'USD' ? amount * fx : amount / fx;
+  const a = rateOf(from), b = rateOf(to);
+  if (!(a > 0 && b > 0)) return amount;
+  return amount * (b / a);
 }
 function toCur(usdPrice, t, cur) {
-  cur = cur || currency();
-  if (usdPrice == null || isNaN(usdPrice) || cur !== 'CAD') return usdPrice;
-  const fx = t != null ? fxAt(t) : fxRate();
+  cur = (cur || currency()).toUpperCase();
+  if (usdPrice == null || isNaN(usdPrice) || cur === 'USD') return usdPrice;
+  const fx = t != null ? fxAt(t, cur) : rateOf(cur);
   return fx > 0 ? usdPrice * fx : usdPrice;
 }
 
@@ -105,7 +130,42 @@ async function loadData() {
   }
   state.fxRows = state.data.fx?.cadPerUsd || [];
   if (!state.fxLive && state.fxRows.length) state.fxLive = state.fxRows[state.fxRows.length - 1][1];
+  loadCachedRates();
   if (!state.series.silver) $('metalSeg').hidden = true;
+}
+function loadCachedRates() {
+  try {
+    const c = JSON.parse(localStorage.getItem('fxRates') || 'null');
+    if (c?.rates && c.at) {
+      state.fxRates = c.rates; state.fxRatesAt = c.at; state.fxRatesSource = c.source;
+      state.fxStale = Date.now() - new Date(c.at).getTime() > 6 * 3600 * 1000;
+    }
+  } catch {}
+}
+async function fetchWorldFx() {
+  const save = (rates, source, at) => {
+    const norm = {};
+    Object.keys(rates || {}).forEach(k => { const c = k.toUpperCase(); const v = parseFloat(rates[k]); if (v > 0) norm[c] = v; });
+    norm.USD = 1;
+    if (!norm.CAD && state.fxLive > 0) norm.CAD = state.fxLive;
+    state.fxRates = norm; state.fxRatesAt = at; state.fxRatesSource = source;
+    state.fxStale = false;
+    localStorage.setItem('fxRates', JSON.stringify({ rates: norm, at, source }));
+    paintFxFresh();
+  };
+  try {
+    const j = await fetchJson('https://open.er-api.com/v6/latest/USD', 10000);
+    if (j?.result === 'success' && j.rates?.EUR) {
+      save(j.rates, 'open.er-api.com', new Date().toISOString());
+      return;
+    }
+  } catch (e) {}
+  try {
+    const j = await fetchJson('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json', 10000);
+    if (j?.usd) { save(j.usd, 'currency-api', new Date().toISOString()); return; }
+  } catch (e) {}
+  if (state.fxRates) state.fxStale = true;
+  paintFxFresh();
 }
 const LIVE_MS = 45000;
 const liveCtl = { busy: false, timer: 0, freshTimer: 0, fail: 0, pollMs: LIVE_MS, lastSource: '', fetches: 0 };
@@ -245,6 +305,7 @@ async function fetchLive() {
       livePriceCents(prev, state.metal, currency()) !== livePriceCents(state.live, state.metal, currency());
     render();
     if (changed) pulsePrices();
+    window.GTAnalytics?.priceRefreshed?.();
   } catch (e) {
     state.offline = true;
     liveCtl.fail++;
@@ -286,22 +347,26 @@ function spotUsd(m) {
   return l || d || null;
 }
 function spotOf(m, cur) {
-  cur = cur || currency();
+  cur = (cur || currency()).toUpperCase();
   const usdQ = spotUsd(m);
-  if (cur !== 'CAD') return usdQ ? { ...usdQ, currency: 'USD' } : null;
-  const cad = normalizeLive(state.live)?.[m]?.cad;
-  if (cad?.price > 0 && (!usdQ || new Date(cad.updatedAt) >= new Date(usdQ.updatedAt) - 2000))
-    return { price: cad.price, updatedAt: cad.updatedAt, currency: 'CAD' };
-  if (!usdQ) return cad?.price > 0 ? { ...cad, currency: 'CAD' } : null;
-  const fx = fxRate();
-  if (!(fx > 0)) return { ...usdQ, currency: 'CAD', approximate: true };
-  return { price: usdQ.price * fx, updatedAt: usdQ.updatedAt, currency: 'CAD', fromUsd: true };
+  if (cur === 'USD') return usdQ ? { ...usdQ, currency: 'USD' } : null;
+  if (cur === 'CAD') {
+    const cad = normalizeLive(state.live)?.[m]?.cad;
+    if (cad?.price > 0 && (!usdQ || new Date(cad.updatedAt) >= new Date(usdQ.updatedAt) - 2000))
+      return { price: cad.price, updatedAt: cad.updatedAt, currency: 'CAD' };
+    if (!usdQ) return cad?.price > 0 ? { ...cad, currency: 'CAD' } : null;
+  }
+  if (!usdQ) return null;
+  const fx = rateOf(cur);
+  if (!(fx > 0)) return { ...usdQ, currency: cur, approximate: true };
+  return { price: usdQ.price * fx, updatedAt: usdQ.updatedAt, currency: cur, fromUsd: true };
 }
 function refCloseOf(m) {
   const rc = state.data?.metals?.[m]?.refClose; if (!rc) return null;
-  if (currency() !== 'CAD') return rc;
-  const fx = fxAt(toT(rc.date));
-  return { ...rc, price: fx > 0 ? rc.price * fx : rc.price, currency: 'CAD' };
+  const cur = currency();
+  if (cur === 'USD') return rc;
+  const fx = fxAt(toT(rc.date), cur);
+  return { ...rc, price: fx > 0 ? rc.price * fx : rc.price, currency: cur };
 }
 function priceAt(m, t) { // last USD price on or before t
   const s = state.series[m]; if (!s) return null;
@@ -330,22 +395,31 @@ function rangeSlice(m, r) {
 }
 
 /* ---------- render ---------- */
-function setCurrency(c) {
-  if (c !== 'USD' && c !== 'CAD') return;
-  if (state.currency === c) {
-    document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === c));
-    return;
-  }
+function paintFxBtn() {
+  const btn = $('fxBtn'); if (!btn) return;
+  const c = preferredCurrency(), m = window.GTFX?.meta?.(c);
+  btn.textContent = c;
+  btn.title = m ? `${m.name} (${m.symbol})` : c;
+}
+function setCurrency(c, opts) {
+  c = String(c || '').toUpperCase();
+  if (!(window.GTFX?.isCcy?.(c))) return;
+  if (c !== 'USD' && !(rateOf(c) > 0) && c !== 'CAD') return;
+  const prev = currency();
   state.currency = c;
   localStorage.setItem('currency', c);
-  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === c));
-  render();
+  paintFxBtn();
+  if (prev !== c) {
+    if (!opts?.silent) window.GTAnalytics?.track?.('currency_changed', { from: prev, to: c });
+    render();
+  } else render();
+  closeFxPanel();
 }
 function render() {
   if (!state.data) return;
   const m = state.metal, sp = spotOf(m), rc = refCloseOf(m);
   document.querySelectorAll('#metalSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.metal === m));
-  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === currency()));
+  paintFxBtn();
   $('metalName').textContent = m === 'gold' ? 'Gold' : 'Silver';
   const p = sp?.price;
   $('priceOz').textContent = money(p);
@@ -357,7 +431,7 @@ function render() {
     chg.innerHTML = `${signed(d)} (${pct(d / rc.price * 100)}) <span class="muted">vs prior close</span> <sup class="cite" data-cite="3">3</sup>`;
   } else { chg.textContent = ''; chg.className = 'chg'; }
   paintFresh();
-  const tag = currency() === 'CAD' ? 'CAD' : 'USD';
+  const tag = currency();
   $('statusLine').textContent = state.offline ? 'Offline · last data ' + fmtTime(state.data.generatedAt) : tag + ' · per troy oz & gram';
   if ($('priceCcy')) $('priceCcy').textContent = 'Prices in ' + tag;
   $('dataStamp').textContent = 'History file refreshed ' + fmtTime(state.data.generatedAt) + '.';
@@ -375,7 +449,7 @@ function drawChart() {
   const accent = css('--accent'), muted = css('--muted'), line = css('--line');
   const w = el.clientWidth || 360, h = el.clientHeight || 240;
   const yearsSpan = (sl.t[sl.t.length - 1] - sl.t[0]) / 31557600;
-  const pre = currency() === 'CAD' ? 'C$' : '$';
+  const pre = ccyPrefix();
   const opts = {
     width: w, height: h, padding: [8, 4, 0, 0],
     cursor: { y: false, points: { size: 9, fill: accent, stroke: css('--card'), width: 2 }, drag: { x: false, y: false } },
@@ -408,12 +482,17 @@ function drawChart() {
   if (hasMonthly) cites.push(m === 'gold' && sl.t[0] < toT('1960-01-01') ? '1,2' : '1');
   if (hasDaily) cites.push('3');
   let note = (hasMonthly && hasDaily ? 'Monthly avg before 2000, daily after' : hasMonthly ? 'Monthly averages' : 'Daily closes (COMEX futures)');
-  if (currency() === 'CAD') {
+  const cur = currency();
+  if (cur === 'CAD') {
     cites.push('6');
     const start = state.fxRows[0]?.[0] || '1960';
-    note += `. Shown in C$ using official CAD per USD rates (annual ${start.slice(0, 4)}–2016, daily from 2017`;
+    note += `. Shown in CAD using official CAD per USD rates (annual ${start.slice(0, 4)}–2016, daily from 2017`;
     if (sl.t[0] < toT(start)) note += `; earlier points use the ${start.slice(0, 4)} rate`;
     note += ')';
+  } else if (cur !== 'USD') {
+    cites.push('7');
+    const fx = rateOf(cur);
+    note += `. Shown in ${cur}` + (fx ? ` at today’s USD/${cur} rate of ${fx}` : '') + ' (historical points are approximate)';
   }
   $('chartNote').innerHTML = note + ' ' + cites.join(',').split(',').map(c => `<sup class="cite" data-cite="${c}">${c}</sup>`).join('');
 }
@@ -483,7 +562,7 @@ function aiCfg() { const c = JSON.parse(localStorage.getItem('ai') || '{}'); ret
 function cacheKey(q) { return currency() + '|' + q.trim().toLowerCase().replace(/\s+/g, ' '); }
 function contextText() {
   const tag = currency();
-  const lines = [`Today: ${new Date().toDateString()}. Prices below are ${tag} per troy ounce (1 oz = 31.1035 g). Use ${tag === 'CAD' ? 'C$' : '$'} in any numbers you give.`];
+  const lines = [`Today: ${new Date().toDateString()}. Prices below are ${tag} per troy ounce (1 oz = 31.1035 g). Use ${ccyPrefix(tag)} in any numbers you give.`];
   for (const m of ['gold', 'silver']) {
     const sp = spotOf(m), rc = refCloseOf(m), s = state.series[m]; if (!sp || !s) continue;
     let l = `${m.toUpperCase()}: spot ${money(sp.price)} (${money(sp.price / G)}/g) as of ${sp.updatedAt}`;
@@ -498,8 +577,8 @@ function contextText() {
     lines.push('USER HOLDINGS: ' + state.holdings.map(h => { const sp = spotOf(h.metal)?.price; const oz = pureOz(h); return `${h.amount} ${h.unit} ${h.metal} at purity ${h.purity} = ${oz.toFixed(4)} oz pure ≈ ${money(sp * oz)}`; }).join('; '));
   } else lines.push('USER HOLDINGS: none entered.');
   const fx = fxRate();
-  if (fx) lines.push(`USD/CAD rate: ${fx.toFixed(6)} Canadian dollars per 1 US dollar.`);
-  lines.push('Data notes: monthly averages from World Bank before Aug 2000, daily COMEX futures closes after; live spot from Coinbase (USD and CAD), with gold-api.com as a fallback. Historical CAD uses World Bank annual official rates through 2016 and Bank of Canada daily rates after that.');
+  if (fx && tag !== 'USD') lines.push(`USD/${tag} rate: ${fx} ${tag} per 1 US dollar.`);
+  lines.push('Data notes: monthly averages from World Bank before Aug 2000, daily COMEX futures closes after; live spot from Coinbase, with gold-api.com as a fallback. Historical CAD uses World Bank annual official rates through 2016 and Bank of Canada daily rates after that. Other currencies use today’s mid-market USD rate, so older converted figures are approximate.');
   return lines.join('\n');
 }
 function md(s) {
@@ -523,7 +602,7 @@ function localAnswer(q) {
     const fx = fxRate();
     const src = state.live?.source || liveCtl.lastSource || 'the app';
     let s = bits.join(', and ') + '.';
-    if (currency() === 'CAD' && fx) s += ` That’s based on a USD/CAD rate of ${fx.toFixed(4)} from ${state.live?.fx?.source || 'the exchange-rate feed'}.`;
+    if (currency() !== 'USD' && fx) s += ` That’s based on a USD/${currency()} rate of ${fx.toFixed(6)} from ${state.fxRatesSource || state.live?.fx?.source || 'the exchange-rate feed'}.`;
     s += ` Live prices are from ${src}. This is not financial advice.`;
     return s;
   };
@@ -547,6 +626,7 @@ function localAnswer(q) {
     const s = state.series.gold; let hiI = 0; s.v.forEach((v, i) => { if (v > s.v[hiI]) hiI = i; });
     bits.push(`the highest close in this data is ${money(toCur(s.v[hiI], s.t[hiI]))} on ${fmtDate(s.t[hiI], !!s.mo[hiI])}`);
     if (currency() === 'CAD') bits.push('older CAD figures use official annual exchange rates through 2016 and daily Bank of Canada rates after that; years before 1960 use the 1960 rate');
+    else if (currency() !== 'USD') bits.push('historical figures in ' + currency() + ' use today’s exchange rate, so older values are approximate');
     return bits.join('; ') + '. These are historical prices, not a forecast. This is not financial advice.';
   }
   if (/why.*(move|up|down|today|rally|drop)|news|what happened/.test(t)) {
@@ -645,6 +725,7 @@ async function askWithChain(sys, q, history) {
 async function ask(q, opts = {}) {
   if (!q.trim()) return;
   if (!opts.silentUser) addMsg('me', esc(q));
+  if (!opts.silentUser) window.GTAnalytics?.track?.('ai_question_asked', { currency: currency() });
   const key = cacheKey(q);
   const hit = !opts.skipCache && aiCache.get(key);
   if (hit && Date.now() - hit.at < AI_CACHE_MS) {
@@ -688,11 +769,52 @@ function setView(v) {
   document.body.classList.toggle('buy-view', v === 'buy');
   if (v === 'prices') drawChart(); else window.Buy?.focus();
 }
+function paintFxFresh() {
+  const el = $('fxFresh'); if (!el) return;
+  const at = state.fxRatesAt, src = state.fxRatesSource || 'exchange rates';
+  if (!at) { el.textContent = 'Rates not loaded yet.'; return; }
+  const ago = Math.max(0, Date.now() - new Date(at).getTime());
+  const when = ago < 60 * 1000 ? 'just now' : ago < 3600 * 1000 ? Math.round(ago / 60000) + 'm ago' : Math.round(ago / 3600000) + 'h ago';
+  el.textContent = (state.fxStale ? 'Rates may be stale · ' : 'Rates updated ') + when + ' · ' + src;
+}
+function fxItems() { return window.GTFX?.listFromRates?.(state.fxRates || { USD: 1, CAD: rateOf('CAD') || 1 }) || []; }
+function renderFxList(q) {
+  const list = $('fxList'); if (!list) return;
+  const items = window.GTFX?.search?.(fxItems(), q) || [];
+  const cur = currency();
+  list.innerHTML = items.slice(0, 200).map(it => `<li><button type="button" role="option" data-ccy="${it.code}" aria-selected="${it.code === cur}"><span class="code">${it.code}</span><span class="name">${it.name}</span><span class="sym">${it.symbol}</span></button></li>`).join('')
+    || '<li class="empty">No matches</li>';
+}
+function openFxPanel() {
+  const panel = $('fxPanel'), btn = $('fxBtn'); if (!panel) return;
+  panel.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  renderFxList($('fxSearch')?.value || '');
+  paintFxFresh();
+  if (state.fxStale || !state.fxRates) fetchWorldFx();
+  setTimeout(() => $('fxSearch')?.focus(), 50);
+}
+function closeFxPanel() {
+  const panel = $('fxPanel'), btn = $('fxBtn'); if (!panel) return;
+  panel.hidden = true; btn.setAttribute('aria-expanded', 'false');
+}
+function bindFxMenu() {
+  const wrap = $('fxWrap'); if (!wrap) return;
+  paintFxBtn();
+  $('fxBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    if ($('fxPanel').hidden) openFxPanel(); else closeFxPanel();
+  });
+  $('fxSearch').addEventListener('input', e => renderFxList(e.target.value));
+  $('fxList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-ccy]'); if (b) setCurrency(b.dataset.ccy);
+  });
+  document.addEventListener('click', e => { if (!wrap.contains(e.target)) closeFxPanel(); });
+}
+
 function bind() {
   $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
   $('metalSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.metal = b.dataset.metal; localStorage.setItem('metal', state.metal); render(); });
-  $('fxSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.fx) setCurrency(b.dataset.fx); });
-  document.querySelectorAll('#fxSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.fx === currency()));
+  bindFxMenu();
   $('ranges').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.range = b.dataset.r; localStorage.setItem('range', state.range); render(); });
   $('logScale').addEventListener('change', e => { state.log = e.target.checked; localStorage.setItem('log', state.log ? '1' : '0'); drawChart(); });
   $('addToggle').addEventListener('click', () => { $('addForm').hidden = !$('addForm').hidden; $('hMetal').value = state.metal; fillPurity(); });
@@ -726,13 +848,18 @@ window.GT = {
   setPollMs: ms => { liveCtl.pollMs = Math.max(250, +ms || LIVE_MS); if (document.visibilityState === 'visible') scheduleLive(); },
   pollMs: () => liveCtl.pollMs,
   fetchLive,
-  currency, setCurrency, money, convert, fxRate, fxAt,
-  fxSource: () => state.live?.fx?.source || state.data?.fx?.source || '',
+  currency, preferredCurrency, setCurrency, money, convert, fxRate, fxAt, rateOf,
+  fxSource: () => state.fxRatesSource || state.live?.fx?.source || state.data?.fx?.source || '',
+  fxRatesAt: () => state.fxRatesAt,
+  fxStale: () => !!state.fxStale,
+  fetchWorldFx,
+  version: () => APP_VERSION,
   ask, localAnswer,
   lastAi: () => lastAi,
   aiCache,
   setAskOpts: o => { state.askOpts = o || null; },
-  WORKER_URL: () => WORKER_URL
+  WORKER_URL: () => WORKER_URL,
+  track: (e, p) => window.GTAnalytics?.track?.(e, p)
 };
 async function init() {
   bind(); fillPurity();
@@ -740,8 +867,11 @@ async function init() {
   await loadData();
   render();
   fetchLive();
+  fetchWorldFx().then(() => render());
+  setInterval(() => { if (document.visibilityState === 'visible') fetchWorldFx(); }, 30 * 60 * 1000);
   $('appVersion').textContent = `v${APP_VERSION} · built ${fmtTime(BUILD_DATE)}`;
   setupUpdates();
+  window.GTAnalytics?.init?.();
 }
 /* ---------- auto-update ---------- */
 async function setupUpdates() {

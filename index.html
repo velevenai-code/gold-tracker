@@ -32,9 +32,13 @@
         <button role="tab" data-metal="gold" aria-selected="true">Gold</button>
         <button role="tab" data-metal="silver" aria-selected="false">Silver</button>
       </div>
-      <div class="seg mini" role="tablist" aria-label="Currency" id="fxSeg">
-        <button role="tab" data-fx="USD" aria-selected="true">USD</button>
-        <button role="tab" data-fx="CAD" aria-selected="false">CAD</button>
+      <div class="fx-wrap" id="fxWrap">
+        <button type="button" class="fx-btn" id="fxBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="fxPanel">USD</button>
+        <div class="fx-panel" id="fxPanel" hidden>
+          <input id="fxSearch" type="search" placeholder="Search currencies" autocomplete="off" enterkeyhint="search">
+          <ul id="fxList" role="listbox" aria-label="Currencies"></ul>
+          <p class="fine" id="fxFresh"></p>
+        </div>
       </div>
     </div>
   </header>
@@ -180,13 +184,55 @@
       <li id="src4"><a href="https://www.coinbase.com/price/gold" target="_blank" rel="noopener">Coinbase</a> — live gold &amp; silver spot in USD and CAD (XAU / XAG), plus the USD/CAD rate, refreshed every 45 seconds while the app is open; falls back to <a href="https://gold-api.com" target="_blank" rel="noopener">gold-api.com</a> prices and a Bank of Canada rate if needed.</li>
       <li id="src5"><a href="https://pollinations.ai" target="_blank" rel="noopener">Pollinations</a> — free AI for “Ask about gold,” with a built-in backup answer from the app’s own prices if the service is down.</li>
       <li id="src6"><a href="https://data.worldbank.org/indicator/PA.NUS.FCRF" target="_blank" rel="noopener">World Bank official exchange rate (PA.NUS.FCRF)</a> and <a href="https://www.bankofcanada.ca/valet/docs" target="_blank" rel="noopener">Bank of Canada FXUSDCAD</a> — historical CAD per 1 USD for the chart (annual 1960–2016, daily from 2017). The daily refresh also tries <a href="https://fred.stlouisfed.org/series/DEXCAUS" target="_blank" rel="noopener">FRED DEXCAUS</a> when it is available.</li>
+      <li id="src7"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Open ExchangeRate-API (open.er-api.com)</a> — live mid-market rates from USD into world currencies, used by the currency menu; falls back to the <a href="https://github.com/fawazahmed0/exchange-api" target="_blank" rel="noopener">currency-api</a> mirror if needed. Historical chart points in currencies other than USD or CAD use today’s rate and are labeled approximate.</li>
     </ol>
     <p class="fine" id="dataStamp"></p>
+  </section>
+  <section class="card review" id="reviewCard">
+    <h2>Review this app</h2>
+    <p class="fine">Tell us how Gold Tracker is working. Reviews are anonymous and go to the app team. This is still a free beta.</p>
+    <div class="rev-stars" role="group" aria-label="Star rating">
+      <button type="button" data-star="1" aria-pressed="false" aria-label="1 star">☆</button>
+      <button type="button" data-star="2" aria-pressed="false" aria-label="2 stars">☆</button>
+      <button type="button" data-star="3" aria-pressed="false" aria-label="3 stars">☆</button>
+      <button type="button" data-star="4" aria-pressed="false" aria-label="4 stars">☆</button>
+      <button type="button" data-star="5" aria-pressed="false" aria-label="5 stars">☆</button>
+    </div>
+    <label class="full">Comment (optional)
+      <textarea id="reviewComment" maxlength="1000" rows="3" placeholder="What’s working, what’s missing…"></textarea>
+    </label>
+    <div class="actions"><button type="button" class="primary rev-send">Send review</button></div>
+    <p class="fine rev-status" aria-live="polite"></p>
   </section>
   <footer class="fine center">1 troy oz = 31.1035 g · <span id="priceCcy">Prices in USD</span><br><span id="appVersion"></span> · <a href="#" id="checkUpdate">Check for updates</a></footer>
   <button id="updateBanner" class="update-banner" hidden>Update available · tap to refresh</button>
 </main>
+<div id="feedbackPopup" class="fb-pop" hidden role="dialog" aria-labelledby="fbTitle">
+  <div class="fb-card">
+    <h3 id="fbTitle">How is Gold Tracker working?</h3>
+    <p class="fine">A quick anonymous rating helps during beta. This won’t show again for a week if you dismiss it.</p>
+    <div class="rev-stars" role="group" aria-label="Star rating">
+      <button type="button" data-star="1" aria-pressed="false" aria-label="1 star">☆</button>
+      <button type="button" data-star="2" aria-pressed="false" aria-label="2 stars">☆</button>
+      <button type="button" data-star="3" aria-pressed="false" aria-label="3 stars">☆</button>
+      <button type="button" data-star="4" aria-pressed="false" aria-label="4 stars">☆</button>
+      <button type="button" data-star="5" aria-pressed="false" aria-label="5 stars">☆</button>
+    </div>
+    <label class="full">Comment (optional)
+      <textarea maxlength="1000" rows="3" placeholder="What’s working, what’s missing…"></textarea>
+    </label>
+    <div class="actions fb-actions">
+      <button type="button" class="primary rev-send">Send review</button>
+      <button type="button" class="ghost rev-later">Not now</button>
+    </div>
+    <button type="button" class="text-link rev-never">Don’t ask again</button>
+    <p class="fine rev-status" aria-live="polite"></p>
+  </div>
+</div>
 <script src="vendor/uPlot.iife.min.js"></script>
+<script src="analytics-config.js"></script>
+<script src="analytics.js"></script>
+<script src="currencies.js"></script>
 <script src="buy.js"></script>
 <script src="app.js"></script>
 </body>

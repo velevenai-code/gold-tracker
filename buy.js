@@ -21,8 +21,9 @@ const itemCur = i => i.currency || 'USD';
 function money(v, c) {
   if (window.GT?.money) return window.GT.money(v, 2, c || cur());
   if (v == null || isNaN(v)) return '—';
-  const n = Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return ((c || cur()) === 'CAD' ? 'C$' : '$') + n;
+  c = (c || cur() || 'USD').toUpperCase();
+  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: 'symbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)); }
+  catch { return c + ' ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 }
 function toDisp(v, from) {
   return window.GT?.convert?.(v, from || 'USD', cur()) ?? v;
@@ -155,6 +156,7 @@ function addItem() {
   if (!(w > 0 && sp)) { focusWeight(); return; }
   const item = { id: Date.now(), metal: m, w, unit: st.unit, karat: k, pay: st.pay, spot: sp, currency: cur(), spotAt: window.GT?.spotOf(m)?.updatedAt || new Date().toISOString(), at: new Date().toISOString(), note: '' };
   st.ticket.push(compute(item)); saveTicket();
+  window.GTAnalytics?.track?.('ticket_item_added', { metal: m, currency: item.currency });
   st.added++; save('added', st.added); if (st.added >= 3) $('karatHint').hidden = true;
   $('weight').value = '';
   flash($('addItem'));
