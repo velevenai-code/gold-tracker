@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.8.0', BUILD_DATE = '2026-11-29T18:20:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.8.1', BUILD_DATE = '2026-11-29T18:35:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -871,6 +871,43 @@ window.GT = {
   WORKER_URL: () => WORKER_URL,
   track: (e, p) => window.GTAnalytics?.track?.(e, p)
 };
+
+/* Unique-device counter (Abacus, keyless). Increment once per device on the live site. */
+const USER_COUNT_API = 'https://abacus.jasoncameron.dev';
+const USER_COUNT_NS = 'gold-tracker-veleven';
+const USER_COUNT_KEY = 'unique-devices';
+const USER_COUNT_FLAG = 'gt.userCounted';
+async function initUserCount() {
+  const el = $('userCount'); if (!el) return;
+  const hide = () => { el.hidden = true; el.textContent = ''; };
+  const show = n => {
+    n = parseInt(n, 10);
+    if (!(n >= 1)) return hide();
+    el.hidden = false;
+    el.textContent = ' · Used by ' + n.toLocaleString('en-US') + (n === 1 ? ' person' : ' people');
+  };
+  const fetchCount = async path => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const r = await fetch(USER_COUNT_API + path, { mode: 'cors', signal: ctrl.signal });
+      if (r.status === 404) return { value: 0 };
+      if (!r.ok) throw new Error('count ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  };
+  try {
+    const already = localStorage.getItem(USER_COUNT_FLAG) === '1';
+    const live = location.hostname === 'velevenai-code.github.io';
+    const canHit = live && !already;
+    const data = canHit
+      ? await fetchCount('/hit/' + USER_COUNT_NS + '/' + USER_COUNT_KEY)
+      : await fetchCount('/get/' + USER_COUNT_NS + '/' + USER_COUNT_KEY);
+    if (canHit && data && data.value >= 1) localStorage.setItem(USER_COUNT_FLAG, '1');
+    if (data && data.value >= 1) show(data.value); else hide();
+  } catch (e) { hide(); }
+}
+
 async function init() {
   bind(); fillPurity();
   window.Buy?.init(); setView('buy');
@@ -880,6 +917,7 @@ async function init() {
   fetchWorldFx().then(() => render());
   setInterval(() => { if (document.visibilityState === 'visible') fetchWorldFx(); }, 30 * 60 * 1000);
   $('appVersion').textContent = `v${APP_VERSION} · built ${fmtTime(BUILD_DATE)}`;
+  initUserCount();
   setupUpdates();
   window.GTAnalytics?.init?.();
 }

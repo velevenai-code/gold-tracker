@@ -30,5 +30,7 @@ The app uses a floating frosted pill-shaped bottom navigation (Buy, Prices, Ask,
 ## Usage and feedback
 Anonymous usage (app opens, daily active, currency changes, ticket items, AI questions, and reviews) is sent to the Veleven AI PostHog project. There are no names, emails, or IP addresses, and session recording and autocapture are off. Reviews submitted from the Reviews tab, or from the optional weekly prompt, appear as `app_feedback` events in that project (`source` is `reviews_tab` or `popup`). The prompt is not shown on the first open, at most once per week per device, and can be dismissed or turned off with “Don’t ask again.” The app stays free during beta; there is no subscription or paywall.
 
+A “Used by N people” line in the footer counts unique devices, once per device, through the keyless [Abacus](https://abacus.jasoncameron.dev) counter API. The number starts when this feature shipped; existing testers are counted the next time they open the app. If the counter cannot be reached, the line is hidden.
+
 ## Updates
 Bump `VERSION` in `sw.js` and `APP_VERSION`/`BUILD_DATE` in `app.js` on every deploy. Installed copies check for a new service worker on launch, when brought to the foreground, and every 15 minutes, then show "Update available · tap to refresh".
