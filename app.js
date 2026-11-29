@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.7.0', BUILD_DATE = '2026-11-29T18:15:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.8.0', BUILD_DATE = '2026-11-29T18:20:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -763,11 +763,21 @@ async function ask(q, opts = {}) {
 
 /* ---------- events ---------- */
 function setView(v) {
+  const allowed = { buy:1, prices:1, ask:1, reviews:1 };
+  if (!allowed[v]) v = 'buy';
   state.view = v;
-  document.querySelectorAll('#viewSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
-  $('viewBuy').hidden = v !== 'buy'; $('viewPrices').hidden = v !== 'prices';
+  document.querySelectorAll('#viewSeg button[data-view]').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
+  if ($('viewBuy')) $('viewBuy').hidden = v !== 'buy';
+  if ($('viewPrices')) $('viewPrices').hidden = v !== 'prices';
+  if ($('viewAsk')) $('viewAsk').hidden = v !== 'ask';
+  if ($('viewReviews')) $('viewReviews').hidden = v !== 'reviews';
   document.body.classList.toggle('buy-view', v === 'buy');
-  if (v === 'prices') drawChart(); else window.Buy?.focus();
+  document.body.classList.toggle('prices-view', v === 'prices');
+  document.body.classList.toggle('ask-view', v === 'ask');
+  document.body.classList.toggle('reviews-view', v === 'reviews');
+  if (v === 'prices') requestAnimationFrame(() => drawChart());
+  else if (v === 'buy') window.Buy?.focus();
+  if (v === 'ask') { const c = $('chat'); if (c) c.scrollTop = 1e9; }
 }
 function paintFxFresh() {
   const el = $('fxFresh'); if (!el) return;
@@ -812,7 +822,7 @@ function bindFxMenu() {
 }
 
 function bind() {
-  $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+  $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
   $('metalSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.metal = b.dataset.metal; localStorage.setItem('metal', state.metal); render(); });
   bindFxMenu();
   $('ranges').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.range = b.dataset.r; localStorage.setItem('range', state.range); render(); });

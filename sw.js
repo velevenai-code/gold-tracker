@@ -1,6 +1,6 @@
 // Bump VERSION on every deploy (matches APP_VERSION in app.js). A changed sw.js is what tells
 // installed copies that an update exists; the page then shows "Update available · tap to refresh".
-const VERSION = 'gold-1.7.0';
+const VERSION = 'gold-1.8.0';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'buy.js', 'currencies.js', 'analytics.js', 'analytics-config.js', 'manifest.webmanifest', 'vendor/uPlot.iife.min.js', 'vendor/uPlot.min.css',
   'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'data/prices.json'];
 self.addEventListener('install', e => {

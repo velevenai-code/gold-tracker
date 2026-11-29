@@ -114,7 +114,10 @@ function submitFeedback({ stars, comment, source }) {
   const s = loadState();
   s.submittedAt = new Date().toISOString();
   s.lastPrompt = s.submittedAt;
+  s.lastStars = stars;
+  s.lastComment = comment;
   saveState(s);
+  paintYourReview();
   if (ready && ph) {
     try { ph.capture('app_feedback', payload); }
     catch (e) { queueFeedback(payload); }
@@ -173,9 +176,24 @@ function maybePrompt() {
   setTimeout(showPopup, 1800);
 }
 
+
+function paintYourReview() {
+  const el = document.getElementById('revYours');
+  if (!el) return;
+  const s = loadState();
+  if (!s.lastStars) { el.hidden = true; el.innerHTML = ''; return; }
+  const n = s.lastStars;
+  const stars = '★'.repeat(n) + '☆'.repeat(5 - n);
+  const comment = s.lastComment ? `<p class="fine" style="margin:8px 0 0">${escapeHtml(s.lastComment)}</p>` : '';
+  el.innerHTML = `<div class="rev-avg">${n}.0</div><div class="fine">You rated this app ${n} star${n === 1 ? '' : 's'}. Thank you — it was sent to the app team.</div><div aria-hidden="true" style="color:var(--sand);letter-spacing:2px;margin-top:6px">${stars}</div>${comment}`;
+  el.hidden = false;
+}
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function setup() {
   const footer = document.getElementById('reviewCard');
-  if (footer) wireForm(footer, 'footer');
+  if (footer) wireForm(footer, 'reviews_tab');
   const pop = document.getElementById('feedbackPopup');
   if (pop) {
     wireForm(pop, 'popup');
@@ -187,6 +205,7 @@ function setup() {
 
 async function init() {
   setup();
+  paintYourReview();
   recordOpen();
   await initPosthog();
   maybePrompt();
