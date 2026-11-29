@@ -1,6 +1,6 @@
 # Gold Tracker
 
-A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout calculator (weight in g/dwt/ozt → one-tap karat → pay % chips/slider → live payout and estimated profit → editable ticket). The **Prices** tab shows gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833), a private holdings calculator, and an AI Q&A box.
+A small installable web app (PWA). The **Buy** tab is a fast scrap-gold payout calculator (weight in g/dwt/ozt → one-tap karat → pay % chips/slider → live payout and estimated profit → editable ticket). The **Prices** tab shows gold and silver prices per troy ounce and per gram, with an interactive chart back to the 1960s (gold to 1833) and a private holdings calculator. The **Ask** tab is the AI Q&A. The **Reviews** tab is where testers can rate the app.
 
 **Install on iPhone:** open the site in Safari → Share → Add to Home Screen.
 
@@ -25,8 +25,10 @@ The “Ask about gold” box tries several free, keyless Pollinations endpoints 
 
 Holdings stay in the phone's localStorage. AI answers are not financial advice.
 
+The app uses a floating frosted pill-shaped bottom navigation (Buy, Prices, Ask, and Reviews) with a serif wordmark, airy rounded cards, and a muted teal / sand / dusty-blue palette in light and dark mode.
+
 ## Usage and feedback
-Anonymous usage (app opens, daily active, currency changes, ticket items, AI questions, and reviews) is sent to the Veleven AI PostHog project. There are no names, emails, or IP addresses, and session recording and autocapture are off. Reviews submitted from the “Review this app” section at the bottom, or from the optional weekly prompt, appear as `app_feedback` events in that project. The prompt is not shown on the first open, at most once per week per device, and can be dismissed or turned off with “Don’t ask again.” The app stays free during beta; there is no subscription or paywall.
+Anonymous usage (app opens, daily active, currency changes, ticket items, AI questions, and reviews) is sent to the Veleven AI PostHog project. There are no names, emails, or IP addresses, and session recording and autocapture are off. Reviews submitted from the Reviews tab, or from the optional weekly prompt, appear as `app_feedback` events in that project (`source` is `reviews_tab` or `popup`). The prompt is not shown on the first open, at most once per week per device, and can be dismissed or turned off with “Don’t ask again.” The app stays free during beta; there is no subscription or paywall.
 
 ## Updates
 Bump `VERSION` in `sw.js` and `APP_VERSION`/`BUILD_DATE` in `app.js` on every deploy. Installed copies check for a new service worker on launch, when brought to the foreground, and every 15 minutes, then show "Update available · tap to refresh".
