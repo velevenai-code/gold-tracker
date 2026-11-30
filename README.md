@@ -25,7 +25,7 @@ The “Ask about gold” box tries several free, keyless Pollinations endpoints 
 
 Holdings stay in the phone's localStorage. AI answers are not financial advice.
 
-The app uses a floating frosted pill-shaped bottom navigation (Buy, Prices, Ask, and Reviews) with a serif wordmark, airy rounded cards, and a muted teal / sand / dusty-blue palette in light and dark mode.
+The app uses a floating frosted pill-shaped bottom navigation (Buy, Prices, Ask, and Reviews) with a serif wordmark, airy rounded cards, and a muted teal / sand / dusty-blue palette in light and dark mode. The bar is pinned to the bottom of the screen (`position: fixed`, `bottom: env(safe-area-inset-bottom)`, no transform on the fixed container) and hides with a short fade and slide while the on-screen keyboard is open, then returns when the keyboard closes.
 
 ## Usage and feedback
 Anonymous usage (app opens, daily active, currency changes, ticket items, AI questions, and reviews) is sent to the Veleven AI PostHog project. There are no names, emails, or IP addresses, and session recording and autocapture are off. Reviews submitted from the Reviews tab, or from the optional weekly prompt, appear as `app_feedback` events in that project (`source` is `reviews_tab` or `popup`). The prompt is not shown on the first open, at most once per week per device, and can be dismissed or turned off with “Don’t ask again.” The app stays free during beta; there is no subscription or paywall.

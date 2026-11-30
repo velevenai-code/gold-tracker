@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.8.1', BUILD_DATE = '2026-11-29T18:35:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.8.2', BUILD_DATE = '2026-11-30T04:30:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -776,7 +776,7 @@ function setView(v) {
   document.body.classList.toggle('ask-view', v === 'ask');
   document.body.classList.toggle('reviews-view', v === 'reviews');
   if (v === 'prices') requestAnimationFrame(() => drawChart());
-  else if (v === 'buy') window.Buy?.focus();
+  else if (v === 'buy') { ignoreNavFieldFocus(); window.Buy?.focus(); }
   if (v === 'ask') { const c = $('chat'); if (c) c.scrollTop = 1e9; }
 }
 function paintFxFresh() {
@@ -819,6 +819,79 @@ function bindFxMenu() {
     const b = e.target.closest('button[data-ccy]'); if (b) setCurrency(b.dataset.ccy);
   });
   document.addEventListener('click', e => { if (!wrap.contains(e.target)) closeFxPanel(); });
+}
+
+
+/* Hide the floating bottom nav while the on-screen keyboard is open.
+   The fixed #viewSeg shell stays transform:none; only the inner pill fades/slides. */
+function isKeyboardField(el) {
+  if (!el || el.nodeType !== 1) return false;
+  const t = el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+  if (!t || t.disabled || t.readOnly) return false;
+  if (t.matches('textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+  const type = (t.getAttribute('type') || 'text').toLowerCase();
+  return !['button','submit','reset','checkbox','radio','file','hidden','image','range','color'].includes(type);
+}
+let ignoreFieldFocus = 0;
+function ignoreNavFieldFocus(ms) {
+  ignoreFieldFocus++;
+  setTimeout(() => { ignoreFieldFocus = Math.max(0, ignoreFieldFocus - 1); }, ms == null ? 80 : ms);
+}
+function initNavKeyboardHide() {
+  const nav = $('viewSeg'); if (!nav) return;
+  const GAP = 140; // px; larger than a collapsing iOS URL bar, smaller than a keyboard
+  let focusOpen = false, hideTimer = 0, sawViewportKeyboard = false;
+
+  const viewportKeyboard = () => {
+    const vv = window.visualViewport;
+    if (!vv) return null;
+    const gap = window.innerHeight - vv.height;
+    if (gap >= GAP) { sawViewportKeyboard = true; return true; }
+    if (sawViewportKeyboard && gap < 80) return false;
+    return null;
+  };
+  const sync = () => {
+    const vv = viewportKeyboard();
+    const open = vv === true || (vv !== false && focusOpen);
+    nav.classList.toggle('nav-kb-hidden', open);
+    nav.toggleAttribute('inert', open);
+    nav.setAttribute('aria-hidden', open ? 'true' : 'false');
+    document.body.classList.toggle('kb-open', open);
+  };
+
+  document.addEventListener('focusin', e => {
+    if (!isKeyboardField(e.target) || ignoreFieldFocus) return;
+    clearTimeout(hideTimer);
+    focusOpen = true;
+    sync();
+  });
+  // If a field is already focused (Buy auto-focus), a later tap should still hide the bar.
+  document.addEventListener('pointerdown', e => {
+    if (!isKeyboardField(e.target) || ignoreFieldFocus) return;
+    clearTimeout(hideTimer);
+    focusOpen = true;
+    sync();
+  }, { capture: true, passive: true });
+  document.addEventListener('focusout', () => {
+    // Delay only to ignore the brief gap while focus moves between fields.
+    // Do not treat a leftover programmatic focus (Buy tab auto-focuses #weight)
+    // as a keyboard just because a field happens to be activeElement.
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (!isKeyboardField(document.activeElement)) {
+        focusOpen = false;
+        sync();
+      }
+    }, 160);
+  });
+  const onVv = () => sync();
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', onVv);
+    visualViewport.addEventListener('scroll', onVv);
+  }
+  addEventListener('resize', onVv);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+  sync();
 }
 
 function bind() {
@@ -909,7 +982,7 @@ async function initUserCount() {
 }
 
 async function init() {
-  bind(); fillPurity();
+  bind(); initNavKeyboardHide(); fillPurity();
   window.Buy?.init(); setView('buy');
   await loadData();
   render();
