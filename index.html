@@ -62,6 +62,7 @@
       <div class="payout" id="payout">$0.00</div>
       <div class="profit" id="profitLine"></div>
       <div class="payout-sub" id="payoutSub">Type a weight</div>
+      <p class="fine buy-disclaimer">Estimates only — not an offer, appraisal, or financial advice. Actual payouts vary by dealer, purity testing and fees.</p>
     </div>
     <div class="karats" id="karats"></div>
     <p class="hint" id="karatHint">Tap a karat to preview · tap it again to add</p>
@@ -174,6 +175,7 @@
         <label class="full">Endpoint URL<input id="aiEndpoint" type="url" placeholder="https://text.pollinations.ai/openai"></label>
         <label class="full">Model<input id="aiModel" type="text" placeholder="openai"></label>
         <div class="actions"><button class="primary" value="save">Save</button><button class="ghost" value="cancel">Cancel</button></div>
+        <p class="fine">See also <a href="privacy.html">Privacy</a> for how the Ask tab, analytics, and stored tickets work.</p>
       </form>
     </dialog>
   </div>
@@ -213,7 +215,7 @@
       <p class="fine rev-status" aria-live="polite"></p>
     </section>
   </div>
-  <footer class="fine center">1 troy oz = 31.1035 g · <span id="priceCcy">Prices in USD</span><br><span id="appVersion"></span> · <a href="#" id="checkUpdate">Check for updates</a><span id="userCount" hidden></span></footer>
+  <footer class="fine center">1 troy oz = 31.1035 g · <span id="priceCcy">Prices in USD</span><br><span id="appVersion"></span> · <a href="#" id="checkUpdate">Check for updates</a> · <a href="privacy.html">Privacy</a><span id="userCount" hidden></span></footer>
   <button id="updateBanner" class="update-banner" hidden>Update available · tap to refresh</button>
 
 </main>
@@ -237,6 +239,13 @@
     </button>
     </div>
   </nav>
+<div id="consentBanner" class="consent-banner" hidden role="region" aria-label="Privacy notice">
+  <p>Anonymous usage analytics and a unique-device count help us improve this free beta. Details in <a href="privacy.html">Privacy</a>.</p>
+  <div class="consent-actions">
+    <button type="button" class="primary" id="consentOk">OK</button>
+    <button type="button" class="text-link" id="consentOptOut">Opt out of analytics</button>
+  </div>
+</div>
 <div id="feedbackPopup" class="fb-pop" hidden role="dialog" aria-labelledby="fbTitle">
   <div class="fb-card">
     <h3 id="fbTitle">How is Gold Tracker working?</h3>

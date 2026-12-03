@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.8.2', BUILD_DATE = '2026-11-30T04:30:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.8.3', BUILD_DATE = '2026-12-03T09:50:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -950,9 +950,13 @@ const USER_COUNT_API = 'https://abacus.jasoncameron.dev';
 const USER_COUNT_NS = 'gold-tracker-veleven';
 const USER_COUNT_KEY = 'unique-devices';
 const USER_COUNT_FLAG = 'gt.userCounted';
+function analyticsAllowed() {
+  return window.GTAnalytics?.analyticsAllowed?.() === true;
+}
 async function initUserCount() {
   const el = $('userCount'); if (!el) return;
   const hide = () => { el.hidden = true; el.textContent = ''; };
+  if (!analyticsAllowed()) return hide();
   const show = n => {
     n = parseInt(n, 10);
     if (!(n >= 1)) return hide();
@@ -981,6 +985,8 @@ async function initUserCount() {
   } catch (e) { hide(); }
 }
 
+window.addEventListener('gt-consent-change', () => { initUserCount(); });
+
 async function init() {
   bind(); initNavKeyboardHide(); fillPurity();
   window.Buy?.init(); setView('buy');
@@ -990,9 +996,9 @@ async function init() {
   fetchWorldFx().then(() => render());
   setInterval(() => { if (document.visibilityState === 'visible') fetchWorldFx(); }, 30 * 60 * 1000);
   $('appVersion').textContent = `v${APP_VERSION} · built ${fmtTime(BUILD_DATE)}`;
+  window.GTAnalytics?.init?.();
   initUserCount();
   setupUpdates();
-  window.GTAnalytics?.init?.();
 }
 /* ---------- auto-update ---------- */
 async function setupUpdates() {

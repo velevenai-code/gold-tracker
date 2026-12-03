@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://velevenai-code.github.io/gold-tracker/sitemap.xml

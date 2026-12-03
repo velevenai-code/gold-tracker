@@ -211,7 +211,7 @@ dialog::backdrop{background:rgba(20,24,26,.35)}
 button.danger{color:var(--down)}
 .update-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 88px);z-index:50;border:0;border-radius:999px;
   background:var(--teal);color:#fff;font:inherit;font-weight:650;font-size:15px;padding:12px 20px;box-shadow:0 6px 24px rgba(0,0,0,.2)}
-footer a{color:var(--accent)}
+footer a,dialog a,.privacy-page a{color:var(--accent)}
 .ticket-total .r{white-space:nowrap}
 
 .fresh{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -370,3 +370,25 @@ body.reviews-view .sources{display:none}
 }
 
 body.nav-bottom.buy-view .wrap,body.nav-bottom.prices-view .wrap,body.nav-bottom.reviews-view .wrap{padding-bottom:calc(env(safe-area-inset-bottom) + 132px)}
+
+.buy-disclaimer{margin:10px 8px 0;line-height:1.4;text-wrap:pretty}
+.consent-banner{
+  position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;
+  bottom:calc(env(safe-area-inset-bottom) + 86px);
+  z-index:52;
+  background:var(--card);border:1px solid var(--line);border-radius:20px;
+  padding:12px 14px;box-shadow:var(--shadow);
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;
+}
+.consent-banner[hidden]{display:none}
+.consent-banner p{margin:0;font-size:13px;color:var(--muted);flex:1 1 200px;line-height:1.4}
+.consent-banner a{color:var(--accent)}
+.consent-actions{display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.consent-banner .primary{padding:7px 14px;font-size:14px}
+.privacy-page .wrap{padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
+.privacy-page h2{margin-top:8px}
+.privacy-page .card p,.privacy-page .card li{font-size:15px;color:var(--ink)}
+.privacy-page .card ul{margin:8px 0 0;padding-left:20px}
+.privacy-page .card li{margin:6px 0}
+.privacy-pref{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
+.privacy-pref #privacyStatus{margin:0}

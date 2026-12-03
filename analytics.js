@@ -2,6 +2,7 @@
 'use strict';
 const CFG = window.GT_ANALYTICS || {};
 const LS = 'gt.analytics';
+const CONSENT_KEY = 'gt.consent';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 let ph = null, ready = false, sessionPriced = false;
 const queue = [];
@@ -11,7 +12,27 @@ function loadState() {
 }
 function saveState(s) { localStorage.setItem(LS, JSON.stringify(s)); }
 
+function loadConsent() {
+  try { return JSON.parse(localStorage.getItem(CONSENT_KEY) || 'null'); } catch { return null; }
+}
+function hasConsentChoice() {
+  const c = loadConsent();
+  return !!(c && c.seen);
+}
+function analyticsAllowed() {
+  const c = loadConsent();
+  return !!(c && c.seen && c.analytics !== false);
+}
+function saveConsent(analyticsOn) {
+  localStorage.setItem(CONSENT_KEY, JSON.stringify({
+    seen: true,
+    analytics: !!analyticsOn,
+    at: new Date().toISOString()
+  }));
+}
+
 function track(event, props) {
+  if (hasConsentChoice() && !analyticsAllowed()) return;
   const payload = Object.assign({ app_version: (window.GT && window.GT.version && window.GT.version()) || undefined }, props || {});
   // never send names, emails, or other identifiers
   delete payload.email; delete payload.name; delete payload.phone;
@@ -23,7 +44,7 @@ function track(event, props) {
 }
 
 function flush() {
-  if (!ready || !ph) return;
+  if (!ready || !ph || !analyticsAllowed()) return;
   while (queue.length) {
     const x = queue.shift();
     try { ph.capture(x.event, x.payload); } catch (e) {}
@@ -35,8 +56,21 @@ function flush() {
   }
 }
 
+function disablePosthog() {
+  ready = false;
+  queue.length = 0;
+  try {
+    if (window.posthog && typeof window.posthog.opt_out_capturing === 'function') {
+      window.posthog.opt_out_capturing();
+    }
+  } catch (e) {}
+  ph = null;
+}
+
 function initPosthog() {
+  if (!analyticsAllowed()) return Promise.resolve(false);
   if (!CFG.token || !CFG.apiHost) return Promise.resolve(false);
+  if (ready && ph) return Promise.resolve(true);
   return new Promise(resolve => {
     const s = document.createElement('script');
     s.async = true;
@@ -55,6 +89,7 @@ function initPosthog() {
           ip: false,
           property_denylist: ['$ip', '$email', '$name'],
           loaded: inst => {
+            if (!analyticsAllowed()) { disablePosthog(); resolve(false); return; }
             ph = inst;
             ready = true;
             flush();
@@ -62,7 +97,15 @@ function initPosthog() {
           }
         });
         // if loaded() is slow, still resolve
-        setTimeout(() => { if (!ready) { ph = window.posthog; ready = !!ph; flush(); resolve(!!ph); } }, 2500);
+        setTimeout(() => {
+          if (!ready) {
+            if (!analyticsAllowed()) { disablePosthog(); resolve(false); return; }
+            ph = window.posthog;
+            ready = !!ph;
+            flush();
+            resolve(!!ph);
+          }
+        }, 2500);
       } catch (e) { resolve(false); }
     };
     s.onerror = () => resolve(false);
@@ -83,6 +126,7 @@ function recordOpen() {
 }
 
 function shouldPrompt() {
+  if (!analyticsAllowed()) return false;
   const s = loadState();
   if (s.dontAsk) return false;
   if (s.submittedAt) return false; // already reviewed; footer still works
@@ -118,6 +162,7 @@ function submitFeedback({ stars, comment, source }) {
   s.lastComment = comment;
   saveState(s);
   paintYourReview();
+  if (!analyticsAllowed()) return 'opted_out';
   if (ready && ph) {
     try { ph.capture('app_feedback', payload); }
     catch (e) { queueFeedback(payload); }
@@ -125,6 +170,7 @@ function submitFeedback({ stars, comment, source }) {
   return true;
 }
 function queueFeedback(payload) {
+  if (!analyticsAllowed() && hasConsentChoice()) return;
   const q = JSON.parse(localStorage.getItem('gt.feedbackQueue') || '[]');
   q.push(payload);
   localStorage.setItem('gt.feedbackQueue', JSON.stringify(q.slice(-20)));
@@ -151,7 +197,9 @@ function wireForm(root, source) {
     if (!stars) { if (status) status.textContent = 'Please choose a star rating.'; return; }
     const ok = submitFeedback({ stars, comment: ta ? ta.value : '', source });
     if (ok) {
-      if (status) status.textContent = 'Thank you — your review was sent.';
+      if (status) status.textContent = ok === 'opted_out'
+        ? 'Saved on this device. Turn analytics on in Privacy if you want it sent to the app team.'
+        : 'Thank you — your review was sent.';
       if (ta) ta.value = '';
       stars = 0; paintStars(starBox, 0);
       hidePopup();
@@ -176,6 +224,36 @@ function maybePrompt() {
   setTimeout(showPopup, 1800);
 }
 
+function hideConsentBanner() {
+  const el = document.getElementById('consentBanner');
+  if (el) el.hidden = true;
+}
+function showConsentBanner() {
+  const el = document.getElementById('consentBanner');
+  if (el) el.hidden = false;
+}
+
+function setConsent(analyticsOn) {
+  saveConsent(analyticsOn);
+  hideConsentBanner();
+  if (analyticsOn) {
+    recordOpen();
+    initPosthog().then(() => { maybePrompt(); });
+  } else {
+    disablePosthog();
+    localStorage.removeItem('gt.feedbackQueue');
+  }
+  window.dispatchEvent(new CustomEvent('gt-consent-change', { detail: { analytics: !!analyticsOn } }));
+}
+
+function setupConsent() {
+  const ok = document.getElementById('consentOk');
+  const out = document.getElementById('consentOptOut');
+  if (ok) ok.addEventListener('click', () => setConsent(true));
+  if (out) out.addEventListener('click', () => setConsent(false));
+  if (!hasConsentChoice()) showConsentBanner();
+  else hideConsentBanner();
+}
 
 function paintYourReview() {
   const el = document.getElementById('revYours');
@@ -205,14 +283,18 @@ function setup() {
 
 async function init() {
   setup();
+  setupConsent();
   paintYourReview();
-  recordOpen();
-  await initPosthog();
-  maybePrompt();
+  if (hasConsentChoice() && analyticsAllowed()) {
+    recordOpen();
+    await initPosthog();
+    maybePrompt();
+  }
 }
 
 window.GTAnalytics = {
   init, track,
+  analyticsAllowed, hasConsentChoice, setConsent,
   priceRefreshed() {
     if (sessionPriced) return;
     sessionPriced = true;

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy · Gold Tracker</title>
+<meta name="description" content="How Gold Tracker handles usage analytics, the Ask tab, live prices, and data stored on your device.">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121618" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="privacy-page">
+<main class="wrap">
+  <header class="top">
+    <div class="brand">
+      <a class="wordmark" href="./" style="text-decoration:none;color:inherit">Gold Tracker</a>
+    </div>
+    <a class="ghost small" href="./">Back to app</a>
+  </header>
+
+  <section class="card">
+    <h2>Privacy</h2>
+    <p>Gold Tracker is a free beta web app operated by Veleven Tech. There are no accounts and no sign-in. This page describes what the app’s code actually does with data on your device and what it sends over the network.</p>
+    <p>Questions: <a href="mailto:velevenai@gmail.com">velevenai@gmail.com</a>.</p>
+  </section>
+
+  <section class="card">
+    <h2>What stays on your device</h2>
+    <p>Tickets on the Buy tab, holdings on the Prices tab, your currency and display choices, and AI connection settings are saved in your browser’s localStorage on this device. They are not uploaded as a backup. Clearing the site’s data, or using another phone or browser, removes or omits them.</p>
+  </section>
+
+  <section class="card">
+    <h2>Usage analytics (PostHog)</h2>
+    <p>If you allow analytics, the app loads the PostHog library from <code>us.i.posthog.com</code> and sends anonymous usage events to that project. The events the app records are: app opens, a once-a-day active event, currency changes, a ticket item being added (metal and currency only), a live price refresh (source and currency), an Ask question being submitted (currency only — not the question text), and review-prompt actions. If you submit a review, the star rating and optional comment are sent as a feedback event.</p>
+    <p>The app’s PostHog settings, as written in the code, are: <code>autocapture</code> off, automatic pageview and pageleave capture off, session recording disabled, <code>respect_dnt</code> on (the library is asked to honor a Do Not Track / Global Privacy Control signal), and <code>ip</code> off. Event payloads have <code>email</code>, <code>name</code>, and <code>phone</code> stripped, and those same properties plus <code>$ip</code> are on PostHog’s denylist. Person profiles are set to “identified only”; the app does not identify you or ask you to sign in. A local app version and the selected currency may be attached to events.</p>
+    <p>This describes the options the app sets. It is not a guarantee about every field PostHog’s script might still attach, or about how PostHog the company processes data.</p>
+  </section>
+
+  <section class="card">
+    <h2>Unique-device counter (Abacus)</h2>
+    <p>If analytics are allowed and you are using the live site at <code>velevenai-code.github.io</code>, the app increments a keyless counter at <code>abacus.jasoncameron.dev</code> once per device (namespace <code>gold-tracker-veleven</code>) and may display a “Used by N people” line. On other hosts it only reads the current total, and does not increment. If the request fails, the line is hidden. Opting out of analytics skips both the increment and the read.</p>
+  </section>
+
+  <section class="card">
+    <h2>Ask tab (Pollinations)</h2>
+    <p>When you send a question, the app submits your question together with current price context and any holdings stored on this device to the configured AI endpoint. The default is Pollinations at <code>text.pollinations.ai</code>. You can point the Ask tab at another OpenAI-compatible endpoint in AI settings; API keys should stay on a proxy you control, not in this app. Answers can be wrong and are not financial advice. The last answer for a question may be cached on this device for a few minutes. If analytics are on, the app records only that a question was asked, plus the selected currency — not the text of the question or the answer.</p>
+  </section>
+
+  <section class="card">
+    <h2>Live prices and other network requests</h2>
+    <p>While the app is open, the browser fetches live gold and silver spot prices (and related exchange rates) from Coinbase. If Coinbase is unreachable, the app may fall back to gold-api.com and a Bank of Canada USD/CAD rate. World currency rates are fetched from open.er-api.com, with a currency-api fallback. Historical series shipped with the app come from the packaged <code>data/prices.json</code> file. Font files may be requested from jsDelivr only if the copies bundled with the app are missing. These requests are for running the app; they are not turned off by the analytics opt-out.</p>
+  </section>
+
+  <section class="card">
+    <h2>No accounts, no sale of data</h2>
+    <p>The app does not create accounts. Veleven Tech does not sell your tickets, holdings, reviews, or usage events. Third-party services above receive only what this page describes when you use those features (or when analytics are allowed).</p>
+  </section>
+
+  <section class="card">
+    <h2>Your analytics choice</h2>
+    <p>A first-visit notice in the app lets you accept analytics or opt out. The choice is stored in localStorage on this device as <code>gt.consent</code>. Opting out prevents the app from loading PostHog, sending usage events, and calling the Abacus counter. Reviews you submit while opted out stay on this device and are not sent. You can change the choice here or from the notice the first time you open the app.</p>
+    <div class="privacy-pref">
+      <button type="button" class="primary" id="privacyAllow">Allow analytics</button>
+      <button type="button" class="ghost" id="privacyOptOut">Opt out of analytics</button>
+      <p class="fine" id="privacyStatus" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <footer class="fine center"><a href="./">Back to Gold Tracker</a> · <a href="mailto:velevenai@gmail.com">velevenai@gmail.com</a></footer>
+</main>
+<script>
+(() => {
+  const KEY = 'gt.consent';
+  const status = document.getElementById('privacyStatus');
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+  }
+  function paint() {
+    const c = load();
+    if (!c || !c.seen) status.textContent = 'No choice saved on this device yet.';
+    else status.textContent = c.analytics !== false
+      ? 'Analytics are allowed on this device.'
+      : 'Analytics are turned off on this device.';
+  }
+  function setConsent(on) {
+    localStorage.setItem(KEY, JSON.stringify({ seen: true, analytics: !!on, at: new Date().toISOString() }));
+    paint();
+  }
+  document.getElementById('privacyAllow').addEventListener('click', () => setConsent(true));
+  document.getElementById('privacyOptOut').addEventListener('click', () => setConsent(false));
+  paint();
+})();
+</script>
+</body>
+</html>
