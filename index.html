@@ -87,13 +87,21 @@
   <p class="sub status" id="statusLine">Loading prices…</p>
   <section class="card price-card" aria-live="polite">
     <div class="label"><span id="metalName">Gold</span> spot price <sup class="cite" data-cite="4">4</sup></div>
-    <div class="big" id="priceOz">—</div>
-    <div class="per">per troy ounce</div>
+    <div class="big" id="priceG">—</div>
+    <div class="per">per gram</div>
+    <div class="melt" id="meltLine">
+      <div class="melt-k">
+        <span class="live-dot off" id="meltDot" aria-hidden="true"></span>
+        <span class="melt-name">Melt value</span>
+        <span class="melt-basis" id="meltBasis">· 1 troy oz spot</span>
+      </div>
+      <div class="melt-v" id="meltValue">—</div>
+      <div class="fine" id="updated"></div>
+    </div>
     <div class="row">
       <div class="chg" id="chgDay">—</div>
-      <div class="gram"><span id="priceG">—</span><span class="muted"> / gram</span></div>
+      <div class="oz"><span id="priceOz">—</span><span class="muted"> / troy oz</span></div>
     </div>
-    <div class="fine" id="updated"></div>
   </section>
 
   <section class="card chart-card">

@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const G = 31.1034768;
-const APP_VERSION = '1.8.3', BUILD_DATE = '2026-12-03T09:50:00Z'; // keep in sync with VERSION in sw.js
+const APP_VERSION = '1.8.4', BUILD_DATE = '2026-12-05T23:55:00Z'; // keep in sync with VERSION in sw.js
 const PURITY = {
   gold: [
     ['24k / .999 fine', 0.999], ['23k (95.8%)', 23 / 24], ['22k (91.7%)', 0.9167],
@@ -238,7 +238,7 @@ async function fetchFromGoldApi() {
 }
 function cents(v) { return v == null || isNaN(v) ? null : Math.round(Number(v) * 100); }
 function pulsePrices() {
-  ['priceOz', 'buySpot'].forEach(id => { const el = $(id); if (!el) return; el.classList.remove('price-pulse'); void el.offsetWidth; el.classList.add('price-pulse'); });
+  ['priceG', 'meltValue', 'priceOz', 'buySpot'].forEach(id => { const el = $(id); if (!el) return; el.classList.remove('price-pulse'); void el.offsetWidth; el.classList.add('price-pulse'); });
   const card = document.querySelector('.price-card'); if (card) { card.classList.remove('price-pulse'); void card.offsetWidth; card.classList.add('price-pulse'); }
 }
 function fmtClock(iso) {
@@ -268,6 +268,12 @@ function paintFresh() {
   if (el) el.textContent = line || (state.offline ? 'Offline · showing last saved price from ' + (when ? fmtTime(when) : '') : '');
   const f = document.querySelector('#buySpot .fresh');
   if (f && line) f.textContent = line;
+  const dot = $('meltDot');
+  if (dot) {
+    const live = !!(when && !state.offline);
+    dot.classList.toggle('on', live);
+    dot.classList.toggle('off', !live);
+  }
 }
 function scheduleLive() {
   clearTimeout(liveCtl.timer);
@@ -415,6 +421,21 @@ function setCurrency(c, opts) {
   } else render();
   closeFxPanel();
 }
+/* Melt uses the Buy tab's weight and karat when both are set; otherwise 1 troy oz at spot. */
+function paintMelt() {
+  const val = $('meltValue'), basis = $('meltBasis'), line = $('meltLine');
+  if (!val || !basis) return;
+  const snap = window.Buy?.meltSnapshot?.() || null;
+  if (!snap || snap.value == null || isNaN(snap.value)) {
+    basis.textContent = '';
+    val.textContent = '—';
+    if (line) line.removeAttribute('title');
+    return;
+  }
+  basis.textContent = '· ' + snap.basis;
+  val.textContent = money(snap.value);
+  if (line) line.title = snap.title || '';
+}
 function render() {
   if (!state.data) return;
   const m = state.metal, sp = spotOf(m), rc = refCloseOf(m);
@@ -424,6 +445,7 @@ function render() {
   const p = sp?.price;
   $('priceOz').textContent = money(p);
   $('priceG').textContent = money(p / G);
+  paintMelt();
   const chg = $('chgDay');
   if (p && rc) {
     const d = p - rc.price;
@@ -937,6 +959,7 @@ window.GT = {
   fxStale: () => !!state.fxStale,
   fetchWorldFx,
   version: () => APP_VERSION,
+  paintMelt,
   ask, localAnswer,
   lastAi: () => lastAi,
   aiCache,

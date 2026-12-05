@@ -132,7 +132,27 @@ function renderHead() {
   if (document.activeElement !== $('payCustom')) $('payCustom').value = preset ? '' : st.pay;
   paintMainSlider();
 }
+/* Same cents rounding as the ticket. A typed weight uses that karat; otherwise 1 troy oz at spot. */
+function meltSnapshot() {
+  const m = metal();
+  const sp = spot(m);
+  const raw = window.GT?.spotOf?.(m)?.price;
+  const k = st.karat?.[m];
+  const p = (k && purityOf(m, k)) || 0;
+  const w = weightVal();
+  if (!(sp > 0) && !(raw > 0)) return null;
+  if (w > 0 && p > 0 && k && sp > 0) {
+    const c = calc(w, st.unit, m, k, st.pay, sp);
+    const d = st.unit === 'oz' ? 4 : 3;
+    const wTxt = Number(w).toLocaleString('en-US', { maximumFractionDigits: d });
+    const pctFine = (p * 100).toFixed(1).replace(/\.0$/, '');
+    const basis = wTxt + ' ' + UNIT_LABEL[st.unit] + ' ' + k;
+    return { value: c.melt, basis, title: 'Melt at spot for ' + basis + ' (' + pctFine + '% fine).' };
+  }
+  return { value: raw > 0 ? raw : sp, basis: '1 troy oz spot', title: 'Melt at the live spot for 1 troy ounce.' };
+}
 function update() {
+  window.GT?.paintMelt?.();
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
   const fresh = window.GT?.freshness?.() || '';
   $('buySpot').innerHTML = sp ? `${m === 'gold' ? 'Gold' : 'Silver'} ${usd(sp)}/ozt <sup class="cite" data-cite="4">4</sup><br>${usd(sp / G)}/g · ${usd(sp / G * DWT)}/dwt${window.GT?.offline() ? ' · offline' : ''}${fresh ? `<span class="fresh">${fresh}</span>` : ''}` : 'Loading spot…';
@@ -343,6 +363,7 @@ window.Buy = {
   _cur: cur,
   _money: money,
   _karats: () => KARATS,
-  _purityOf: purityOf
+  _purityOf: purityOf,
+  meltSnapshot
 };
 })();
