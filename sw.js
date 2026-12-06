@@ -1,8 +1,8 @@
 // Bump VERSION on every deploy (matches APP_VERSION in app.js). A changed sw.js is what tells
 // installed copies that an update exists; the page then shows "Update available · tap to refresh".
-const VERSION = 'gold-1.8.4';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'buy.js', 'currencies.js', 'analytics.js', 'analytics-config.js', 'manifest.webmanifest', 'vendor/uPlot.iife.min.js', 'vendor/uPlot.min.css',
-  'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'data/prices.json',
+const VERSION = 'gold-1.9.0';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'buy.js', 'buyers.html', 'buyers.js', 'currencies.js', 'analytics.js', 'analytics-config.js', 'manifest.webmanifest', 'vendor/uPlot.iife.min.js', 'vendor/uPlot.min.css',
+  'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'data/prices.json', 'data/buyers.json',
   'privacy.html', 'fonts/instrument-serif.woff2', 'fonts/instrument-serif-italic.woff2', 'fonts/inter-latin.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Where to sell · Gold Tracker</title>
+<meta name="description" content="Mail-in gold buyers and refiners, with published terms, shipping, and what happens if you decline. Independent listing. Compare offers before you sell.">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121618" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="sell-page">
+<main class="wrap">
+  <header class="top">
+    <div class="brand">
+      <a class="wordmark" href="./">Gold Tracker</a>
+    </div>
+    <a class="ghost small" href="./">Calculator</a>
+  </header>
+
+  <h1 class="sell-title">Where to sell</h1>
+
+  <section class="card" aria-labelledby="disclosureHeading">
+    <h2 id="disclosureHeading" class="sr-only">Disclosure</h2>
+    <p class="sell-lead" id="sellDisclosure">Independent listing, not an endorsement. Compare offers before you sell.</p>
+  </section>
+
+  <section class="card" aria-labelledby="tipsHeading">
+    <h2 id="tipsHeading">Before you ship</h2>
+    <ul class="sell-tips">
+      <li>Separate pieces by karat before you pack them.</li>
+      <li>Know the melt value first. <a href="./">Open the calculator</a>.</li>
+      <li>Get at least two quotes, and compare each one with that melt value.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="buyersHeading">
+    <h2 id="buyersHeading" class="sr-only">Mail-in buyers</h2>
+    <div id="buyerList">
+      <p class="sell-status" id="buyerStatus" role="status">Loading buyers…</p>
+    </div>
+  </section>
+
+  <section class="card" id="sellLocal" hidden>
+    <h2 id="localHeading">Sell locally</h2>
+    <p class="sell-lead" id="localNote"></p>
+    <a class="local-go" id="localLink" href="https://www.google.com/maps/search/gold+buyer+near+me" target="_blank" rel="noopener">Search a map<span class="sr-only"> for gold buyers near you, opens in a new tab</span></a>
+  </section>
+
+  <p class="fine center"><a href="./">Back to the calculator</a> · <a href="privacy.html">Privacy</a></p>
+</main>
+<script src="buyers.js"></script>
+</body>
+</html>

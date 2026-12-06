@@ -151,18 +151,31 @@ function meltSnapshot() {
   }
   return { value: raw > 0 ? raw : sp, basis: '1 troy oz spot', title: 'Melt at the live spot for 1 troy ounce.' };
 }
+function paintSell() {
+  const el = $('whereToSell');
+  if (!el) return;
+  const show = (weightVal() > 0 && !!spot(metal())) || st.ticket.length > 0;
+  if (show === !el.hidden) return;
+  el.hidden = !show;
+  if (show) {
+    el.classList.remove('reveal');
+    void el.offsetWidth;
+    el.classList.add('reveal');
+  }
+}
 function update() {
   window.GT?.paintMelt?.();
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
   const fresh = window.GT?.freshness?.() || '';
   $('buySpot').innerHTML = sp ? `${m === 'gold' ? 'Gold' : 'Silver'} ${usd(sp)}/ozt <sup class="cite" data-cite="4">4</sup><br>${usd(sp / G)}/g · ${usd(sp / G * DWT)}/dwt${window.GT?.offline() ? ' · offline' : ''}${fresh ? `<span class="fresh">${fresh}</span>` : ''}` : 'Loading spot…';
   $('addItem').disabled = !(w > 0 && sp);
-  if (!sp) { $('payout').textContent = '—'; $('profitLine').textContent = ''; $('payoutSub').textContent = 'Waiting for the spot price'; return; }
+  if (!sp) { $('payout').textContent = '—'; $('profitLine').textContent = ''; $('payoutSub').textContent = 'Waiting for the spot price'; paintSell(); return; }
   if (!(w > 0)) {
     $('payout').textContent = usd(0);
     $('profitLine').innerHTML = `Est. profit <span class="muted">${pctTxt(100 - st.pay)} of melt at ${st.pay}%</span>`;
     $('payoutSub').textContent = `${k} at ${st.pay}% · type a weight`;
     $('mathBody').innerHTML = `Enter a weight to see the math. Spot ${usd(sp)} per troy oz.`;
+    paintSell();
     return;
   }
   const c = calc(w, st.unit, m, k, st.pay, sp);
@@ -170,6 +183,7 @@ function update() {
   $('profitLine').innerHTML = `Est. profit ${usd(c.profit)} <span class="muted">· ${pctTxt(c.margin)} of melt · ${pctTxt(c.roi)} return</span>`;
   $('payoutSub').textContent = `${w} ${UNIT_LABEL[st.unit]} ${k} at ${st.pay}% · melt ${usd(c.melt)} · before refining/dealer fees`;
   $('mathBody').innerHTML = mathHtml(w, st.unit, m, k, st.pay, sp, c);
+  paintSell();
 }
 function addItem() {
   const m = metal(), sp = spot(m), w = weightVal(), k = st.karat[m];
@@ -281,7 +295,7 @@ function bindTicket() {
     const id = +li.dataset.item, i = byId(id);
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'toggle') { st.open.has(id) ? st.open.delete(id) : st.open.add(id); saveOpen(); rerenderItem(li); totals(); return; }
-    if (act === 'del') { if (!confirm('Remove this item?')) return; st.ticket = st.ticket.filter(x => x.id !== id); st.open.delete(id); saveOpen(); saveTicket(); renderTicket(); return; }
+    if (act === 'del') { if (!confirm('Remove this item?')) return; st.ticket = st.ticket.filter(x => x.id !== id); st.open.delete(id); saveOpen(); saveTicket(); renderTicket(); paintSell(); return; }
     if (act === 'dup') { const c = { ...i, id: Date.now(), at: new Date().toISOString() }; delete c._c; st.ticket.splice(st.ticket.indexOf(i) + 1, 0, compute(c)); saveTicket(); renderTicket(c.id); return; }
     if (act === 'respot') { const sp = spot(i.metal); if (!sp) return; i.spot = sp; i.currency = cur(); i.spotAt = window.GT?.spotOf(i.metal)?.updatedAt || new Date().toISOString(); const nli = rerenderItem(li); itemChanged(nli); return; }
     const b = e.target.closest('button[data-v], button[data-k]'); if (!b) return;
@@ -342,7 +356,7 @@ function bind() {
   $('quoteProfit').checked = st.quoteProfit;
   $('quoteProfit').addEventListener('change', e => { st.quoteProfit = e.target.checked; save('quoteProfit', st.quoteProfit); });
   bindTicket();
-  $('clearTicket').addEventListener('click', () => { if (st.ticket.length && confirm('Clear this ticket?')) { st.ticket = []; st.open = new Set(); saveOpen(); saveTicket(); renderTicket(); focusWeight(); } });
+  $('clearTicket').addEventListener('click', () => { if (st.ticket.length && confirm('Clear this ticket?')) { st.ticket = []; st.open = new Set(); saveOpen(); saveTicket(); renderTicket(); paintSell(); focusWeight(); } });
   $('shareTicket').addEventListener('click', async () => {
     const text = ticketText(); if (!text) return;
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('shareTicket').textContent = 'Copied'; setTimeout(() => $('shareTicket').textContent = 'Share', 1500); } } catch {}

@@ -1,6 +1,6 @@
-@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url('fonts/instrument-serif.woff2') format('woff2'),url('https://cdn.jsdelivr.net/fontsource/fonts/instrument-serif@5.2.7/latin-400-normal.woff2') format('woff2')}
-@font-face{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-display:swap;src:url('fonts/instrument-serif-italic.woff2') format('woff2'),url('https://cdn.jsdelivr.net/fontsource/fonts/instrument-serif@5.2.7/latin-400-italic.woff2') format('woff2')}
-@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('fonts/inter-latin.woff2') format('woff2'),url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.2.8/files/inter-latin-wght-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:optional;src:url('fonts/instrument-serif.woff2') format('woff2'),url('https://cdn.jsdelivr.net/fontsource/fonts/instrument-serif@5.2.7/latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-display:optional;src:url('fonts/instrument-serif-italic.woff2') format('woff2'),url('https://cdn.jsdelivr.net/fontsource/fonts/instrument-serif@5.2.7/latin-400-italic.woff2') format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:optional;src:url('fonts/inter-latin.woff2') format('woff2'),url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.2.8/files/inter-latin-wght-normal.woff2') format('woff2')}
 
 :root{
   --teal:#4A7C88; --sand:#C9A97E; --dusty:#8FA8B8;
@@ -409,3 +409,63 @@ body.nav-bottom.buy-view .wrap,body.nav-bottom.prices-view .wrap,body.nav-bottom
 .privacy-page .card li{margin:6px 0}
 .privacy-pref{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
 .privacy-pref #privacyStatus{margin:0}
+
+/* Where to sell */
+.sell-cta{
+  display:flex;align-items:center;justify-content:center;min-height:48px;margin:12px 4px 2px;
+  border:1.5px solid color-mix(in srgb, var(--teal) 55%, var(--line));border-radius:16px;
+  background:var(--card);color:#3A6270;font-weight:650;font-size:16px;text-decoration:none;
+  padding:12px 16px;
+}
+.sell-cta[hidden]{display:none}
+.sell-cta:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.sell-cta.reveal{animation:sellIn .32s cubic-bezier(.16,1,.3,1)}
+@keyframes sellIn{from{opacity:0;transform:translateY(6px)}}
+.sell-page{background:var(--bg)}
+.sell-page .wrap{padding-bottom:calc(env(safe-area-inset-bottom) + 36px)}
+.sell-title{font-family:var(--serif);font-weight:400;font-size:clamp(32px, 8vw, 40px);line-height:1.05;letter-spacing:-.03em;margin:6px 2px 16px;text-wrap:balance}
+.sell-page ::selection{background:color-mix(in srgb, var(--sand) 70%, white);color:var(--ink)}
+.sell-page :focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.sell-lead{margin:0;font-size:16px;line-height:1.5;text-wrap:pretty}
+.sell-page a.wordmark{color:inherit;text-decoration:none}
+.sell-page a.ghost{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:#3A6270;font-weight:600;font-size:14px;text-decoration:none}
+.sell-page .sell-tips a,
+.sell-page .fine a,
+.sell-page .buyer-sources summary,
+.sell-page .buyer-sources a{color:#3A6270}
+@media (prefers-color-scheme: dark){
+  .sell-page a.ghost,
+  .sell-page .sell-tips a,
+  .sell-page .fine a,
+  .sell-page .buyer-sources summary,
+  .sell-page .buyer-sources a{color:#9CC4CC}
+}
+.sell-tips{margin:4px 0 0;padding-left:1.15rem}
+.sell-tips li{margin:0;padding:8px 0;font-size:15.5px;line-height:1.45}
+.sell-tips li::marker{color:var(--sand)}
+.sell-status button{min-height:44px}
+.sell-page{color-scheme:light}
+@media (prefers-color-scheme: dark){
+  .sell-page{color-scheme:dark}
+  .sell-cta{color:#9CC4CC}
+}
+.buyer-card h3{font-family:var(--serif);font-weight:400;font-size:26px;line-height:1.15;margin:0 0 8px;letter-spacing:-.02em}
+.buyer-why{margin:0 0 10px;font-size:16.5px;line-height:1.45;text-wrap:pretty}
+.buyer-terms{margin:0;font-size:15px;line-height:1.5;color:var(--ink);text-wrap:pretty}
+.buyer-meta{margin:14px 0 0;font-size:14px;color:var(--muted)}
+.buyer-go,.local-go{
+  display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:16px;
+  border-radius:999px;font-weight:650;font-size:16px;text-decoration:none;padding:12px 18px;
+}
+.buyer-go{background:var(--teal);color:#fff}
+.buyer-go:hover{background:color-mix(in srgb, var(--teal) 86%, #000)}
+.local-go{background:var(--sand);color:#2B2418}
+.local-go:hover{background:color-mix(in srgb, var(--sand) 88%, #000)}
+.buyer-sources{margin-top:12px}
+.buyer-sources summary{color:var(--accent);font-weight:600;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.buyer-sources a{display:block;margin:6px 0;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.sell-status{margin:8px 2px 0}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media (prefers-reduced-motion: reduce){
+  .sell-cta.reveal{animation:none}
+}
