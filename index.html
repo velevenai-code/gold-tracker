@@ -66,6 +66,11 @@
       <div class="payout-sub" id="payoutSub">Type a weight</div>
       <p class="fine buy-disclaimer">Estimates only — not an offer, appraisal, or financial advice. Actual payouts vary by dealer, purity testing and fees.</p>
       <a class="sell-cta" id="whereToSell" href="buyers.html" hidden>Where to sell</a>
+      <div id="sellCompare" class="sell-compare" hidden>
+        <p class="sell-compare-k"><span class="live-dot off" id="sellDot" aria-hidden="true"></span><span id="sellBasis">Melt</span> <strong id="sellMelt">—</strong></p>
+        <ul id="sellRows" class="sell-rows"></ul>
+        <p class="buyer-est-note">Estimate from published terms, not an offer.</p>
+      </div>
     </div>
     <div class="karats" id="karats"></div>
     <p class="hint" id="karatHint">Tap a karat to preview · tap it again to add</p>
@@ -283,6 +288,7 @@
 <script src="analytics-config.js"></script>
 <script src="analytics.js"></script>
 <script src="currencies.js"></script>
+<script src="compare.js"></script>
 <script src="buy.js"></script>
 <script src="app.js"></script>
 </body>

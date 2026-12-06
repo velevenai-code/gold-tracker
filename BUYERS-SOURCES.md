@@ -4,6 +4,16 @@ Checked on December 6, 2026. Figures below are copied from the pages linked here
 
 `data/buyers.json` is the only copy of the disclosure. The buyers page reads `disclosure.text`, and it adds `disclosure.commission` only when some buyer has `affiliate.link` set. Every `affiliate.link` is null, so the commission sentence is stored and not shown.
 
+## Payout formulas
+
+`payout` is the published rule the comparison uses. A missing percent means that metal is “Quote on receipt.” Estimates use the calculator’s cent-rounded melt (`pure troy ounces × spot`, rounded to the cent, then the percent).
+
+- Midwest Refineries: 95% of pure gold. Their silver rates differ by form (90% sterling and coin, 80% for .800, 92% for .999 bullion), so silver stays a quote rather than one invented percent. https://midwestrefineries.com/gold-buyer-broker/
+- Express Gold Cash: up to 90% of refined gold jewelry and up to 98% of gold bullion. Karat and scrap use the jewelry ceiling. The 1 troy oz pure fallback uses the bullion ceiling. No silver percent is published. https://www.expressgoldcash.com/what-we-pay/
+- Hoover & Strong: private sellers, assessment minus 10% for gold (20% for silver). The comparison treats that as 90% and 80% of this app’s melt. https://hooverandstrong.com/landing/Refining-For-Private-Individuals
+- Specialty Metals: 98% of gold content minus a $200 fee, and only when pure content is at least 5 troy ounces. Smaller lots say “Custom quote (5 oz min).” No matching silver percent is published. https://www.specialtymetals.com/smelting-refining/gold-karat-gold
+- Garfield Refining and Accurate Precious Metals: no published percent. Quote on receipt.
+
 ## Garfield Refining
 
 - Individual mail-in page: https://www.garfieldrefining.com/industries/individual-sellers/

@@ -151,17 +151,96 @@ function meltSnapshot() {
   }
   return { value: raw > 0 ? raw : sp, basis: '1 troy oz spot', title: 'Melt at the live spot for 1 troy ounce.' };
 }
+let cmpData = null;
+function feePerUsd() {
+  const c = cur();
+  if (c === 'USD') return 1;
+  try {
+    const live = JSON.parse(localStorage.getItem('live') || 'null');
+    if (c === 'CAD' && live?.fx?.cadPerUsd > 0) return live.fx.cadPerUsd;
+    const fx = JSON.parse(localStorage.getItem('fxRates') || 'null');
+    const r = fx?.rates?.[c];
+    if (r > 0) return r;
+  } catch {}
+  return null;
+}
+function rememberInput() {
+  const w = weightVal();
+  save('input', { metal: metal(), unit: st.unit, karat: st.karat[metal()], weight: w > 0 ? w : null });
+}
+function sellHref() {
+  const w = weightVal();
+  if (!(w > 0)) return 'buyers.html';
+  const q = new URLSearchParams({ metal: metal(), w: String(w), unit: st.unit, k: st.karat[metal()] });
+  return 'buyers.html?' + q.toString();
+}
+function paintCompare() {
+  const box = $('sellCompare');
+  if (!box) return;
+  const w = weightVal(), sp = spot(metal());
+  if (!(w > 0 && sp && cmpData && window.Compare)) { box.hidden = true; return; }
+  const input = { metal: metal(), weight: w, unit: st.unit, karat: st.karat[metal()], purity: Compare.purityOf(metal(), st.karat[metal()]), form: 'jewelry', fallback: false };
+  if (!(input.purity > 0)) { box.hidden = true; return; }
+  const melted = Compare.meltOf(input, sp);
+  const ranked = Compare.rank(cmpData.buyers, input, sp, feePerUsd());
+  $('sellBasis').textContent = 'Melt ' + Compare.basisText(input);
+  $('sellMelt').textContent = usd(melted.melt);
+  const dot = $('sellDot');
+  if (dot) {
+    const live = !window.GT?.offline?.();
+    dot.classList.toggle('on', live);
+    dot.classList.toggle('off', !live);
+  }
+  const ul = $('sellRows');
+  ul.textContent = '';
+  const quotes = [];
+  const special = [];
+  ranked.forEach(row => {
+    if (row.est.kind === 'quote') {
+      if (row.est.text === 'Quote on receipt') quotes.push(row.buyer.name);
+      else special.push(row.buyer.name + ': ' + row.est.text);
+      return;
+    }
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = sellHref() + '#buyer-' + row.buyer.id;
+    const name = document.createElement('span');
+    name.textContent = row.buyer.name;
+    const val = document.createElement('span');
+    const pct = Compare.pctOfMelt(row.est).replace(/^up to /, '').replace(' of melt', '');
+    const dollars = row.est.kind === 'up_to' ? 'Up to ' + usd(row.est.amount) : usd(row.est.amount);
+    val.textContent = pct ? dollars + ' · ' + pct : dollars;
+    a.append(name, val);
+    li.append(a);
+    ul.append(li);
+  });
+  special.forEach(text => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    ul.append(li);
+  });
+  if (quotes.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Quote on receipt · ' + quotes.join(', ');
+    ul.append(li);
+  }
+  box.hidden = false;
+}
 function paintSell() {
   const el = $('whereToSell');
   if (!el) return;
+  rememberInput();
+  el.href = sellHref();
   const show = (weightVal() > 0 && !!spot(metal())) || st.ticket.length > 0;
-  if (show === !el.hidden) return;
-  el.hidden = !show;
-  if (show) {
-    el.classList.remove('reveal');
-    void el.offsetWidth;
-    el.classList.add('reveal');
+  if (show !== !el.hidden) {
+    el.hidden = !show;
+    if (show) {
+      el.classList.remove('reveal');
+      void el.offsetWidth;
+      el.classList.add('reveal');
+    }
   }
+  paintCompare();
 }
 function update() {
   window.GT?.paintMelt?.();
@@ -363,7 +442,10 @@ function bind() {
   });
 }
 window.Buy = {
-  init() { bind(); renderHead(); st.lastMetal = metal(); st.lastCur = cur(); renderKarats(); renderTicket(); update(); },
+  init() {
+    bind(); renderHead(); st.lastMetal = metal(); st.lastCur = cur(); renderKarats(); renderTicket(); update();
+    fetch('data/buyers.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { cmpData = j; paintCompare(); } }).catch(() => {});
+  },
   refresh() {
     if (st.lastMetal !== metal()) { st.lastMetal = metal(); renderKarats(); }
     if (st.lastCur !== cur()) { st.lastCur = cur(); renderTicket(); }
